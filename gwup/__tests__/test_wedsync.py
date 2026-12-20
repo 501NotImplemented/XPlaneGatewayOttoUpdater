@@ -205,3 +205,35 @@ def test_doubled_point_of_a_split_bezier_matches_one_wed_node(files):
     x, _ = files
     p = "POLYGON_POINT 23.1 50.1 23.1 50.1\n"
     assert wedsync.differences(x, WORK.replace(p, p + p)) == []
+
+
+def test_object_with_height_is_compared(files):
+    """OBJECT_AGL / OBJECT_MSL placements are objects too (XUK0018: facade lamps were 'only in WED')."""
+    x, t = files
+    agl = WORK.replace("OBJECT 0 23.300000000 50.300000000 10.00", "OBJECT_AGL 0 23.300000000 50.300000000 -1.00 10.00")
+    assert wedsync.differences(x, agl) == []
+    assert len(wedsync.differences(x, agl.replace("23.300000000", "23.300100000"))) == 2
+
+
+def test_fence_closed_on_its_first_point(files):
+    """An open facade drawn back to its first point keeps that node in WED; only bezier rings double it."""
+    x, t = files
+    nodes = [(23.0, 50.0), (23.1, 50.1), (23.2, 50.1), (23.0, 50.0)]
+    xml = XML.replace("</objects></doc>", """<object class="WED_FacadePlacement" id="20" parent_id="1"><children><child id="21"/></children>
+  <facade_placement resource="lib/constructions/fencing/fence_Metal_01.fac"/></object>
+<object class="WED_FacadeRing" id="21" parent_id="20"><children>""" + "".join(f'<child id="{22 + i}"/>' for i in range(4))
+        + "</children></object>" + "".join(f'<object class="WED_FacadeNode" id="{22 + i}" parent_id="21"><children/>'
+        f'<point latitude="{la}" longitude="{lo}"/></object>' for i, (lo, la) in enumerate(nodes)) + "</objects></doc>")
+    x.write_text(xml, encoding="utf-8")
+    work = WORK.replace("OBJECT 0 ", "POLYGON_DEF lib/constructions/fencing/fence_Metal_01.fac\nOBJECT 0 ") + (
+        "BEGIN_POLYGON 1 1 3\nBEGIN_WINDING\n" + "".join(f"POLYGON_POINT {lo} {la} 0\n" for lo, la in nodes)
+        + "END_WINDING\nEND_POLYGON\n")
+    assert wedsync.differences(x, work) == []
+
+
+def test_mow_heading_over_360_is_wrapped(files):
+    """Mow Grass writes sign heading + 180 unwrapped (476); DSFTool refuses it."""
+    x, t = files
+    x.write_text(XML.replace('heading="120.00"', 'heading="476.00"'), encoding="utf-8")
+    wedsync.wed_sync(x, t)
+    assert 116.0 in [o.heading for o in dsftxt.parse(t.read_text(encoding="utf-8")).objects]

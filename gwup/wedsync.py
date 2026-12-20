@@ -95,7 +95,7 @@ def merge(txt: str, fx: FxContent) -> str:
 
     insert_after_last("OBJECT_DEF ", [f"OBJECT_DEF {a}" for a in new_o], "PROPERTY ")
     insert_after_last("POLYGON_DEF ", [f"POLYGON_DEF {a}" for a in new_p], "OBJECT_DEF ")
-    body = [f"OBJECT {odefs.index(a)} {lo:.9f} {la:.9f} {h:.2f}" for a, lo, la, h in fx.objects]
+    body = [f"OBJECT {odefs.index(a)} {lo:.9f} {la:.9f} {h % 360:.2f}" for a, lo, la, h in fx.objects]   # WED mows with headings > 360
     for a, hdg, rings in fx.polygons:
         # DSF stores the heading as an integer; DSFTool silently drops the polygon if it is fractional
         body.append(f"BEGIN_POLYGON {pdefs.index(a)} {round(hdg) % 360} 4")
@@ -223,25 +223,27 @@ def differences(xml_path: Path, txt: str) -> list[str]:
                 node.append((float(pt.get("longitude")), float(pt.get("latitude"))))
         elif o.get("class") == "WED_ObjPlacement":
             obj.append((float(pt.get("longitude")), float(pt.get("latitude"))))
-    w_node, w_obj, skip, last, first = [], [], False, None, 0
+    w_node, w_obj, skip, last, first, bezier = [], [], False, None, 0, False
     work = dsftxt.parse(txt)
     for l in txt.split("\n"):
         f = l.split()
         if l.startswith("BEGIN_POLYGON "):
             skip = work.polygon_defs[int(f[1])].startswith(FX_PREFIX)
+            bezier = len(f) > 3 and int(f[3]) >= 4
             last = None
         elif l.startswith("BEGIN_WINDING"):
             last = None
             first = len(w_node)
         elif l.startswith("END_WINDING") and not skip:
-            if len(w_node) - first > 1 and w_node[-1] == w_node[first]:
-                w_node.pop()                 # the doubled point may also span the ring's start
+            if bezier and len(w_node) - first > 1 and w_node[-1] == w_node[first]:
+                w_node.pop()                 # the doubled point may also span the ring's start; a fence
+                                             # drawn back to its first point keeps that node in WED
         elif l.startswith("POLYGON_POINT ") and not skip:
             pt = (float(f[1]), float(f[2]))
             if pt != last:                   # a split bezier is a doubled point in DSF, one node in WED
                 w_node.append(pt)
             last = pt
-        elif l.startswith("OBJECT ") and not work.object_defs[int(f[1])].startswith(FX_PREFIX):
+        elif f and f[0] in ("OBJECT", "OBJECT_MSL", "OBJECT_AGL") and not work.object_defs[int(f[1])].startswith(FX_PREFIX):
             w_obj.append((float(f[2]), float(f[3])))
 
     def unmatched(p, q, what):
