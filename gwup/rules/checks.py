@@ -10,6 +10,7 @@ and read parameters with opt.get("param", default).
 from __future__ import annotations
 
 import fnmatch
+import itertools
 import math
 import re
 from functools import lru_cache
@@ -1034,6 +1035,41 @@ def apt_winding(ctx, opt):
                            f"{'clockwise' if k == 0 else 'counter-clockwise'}")
     return [f"{len(bad)} ring(s) wound the wrong way: {'; '.join(bad[:8])} - reverse them "
             "(outer rings counter-clockwise, holes clockwise)"] if bad else []
+
+
+@check("forest_rings", "Forest polygons with duplicate vertices or wound the wrong way (WED validation)",
+       min_m="two vertices closer than this count as duplicates (default 0.05)")
+def forest_rings(ctx, opt):
+    """WED compares every pair of vertices of an area forest (outline and holes together) and reads
+    the winding from the turn at the outline's westernmost vertex, where a duplicate gives 0."""
+    min_m = float(opt.get("min_m", 0.05))
+    dup, wound = [], []
+    for f in ctx.dsf.polygons:
+        if f.kind != "for" or not f.rings or len(f.rings[0]) < 3:
+            continue
+        if f.param.lstrip("-").isdigit() and int(f.param) // 256:
+            continue                     # tree lines and individual trees have no area
+        rings = [[ctx.fr.xy(p) for p in r] for r in f.rings]
+        at = f"{f.rings[0][0][0]:.6f},{f.rings[0][0][1]:.6f}"
+        pts = sorted(p for r in rings for p in r)
+        if any(math.dist(p, q) < min_m for i, p in enumerate(pts)
+               for q in itertools.takewhile(lambda q: q[0] - p[0] < min_m, pts[i + 1:])):
+            dup.append(at)
+        areas = [sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(r, r[1:] + r[:1])) for r in rings]
+        r = rings[0]
+        i = r.index(min(r))
+        (ax, ay), (bx, by), (cx, cy) = r[i - 1], r[i], r[(i + 1) % len(r)]
+        turn = (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
+        if areas[0] <= 0 or turn <= 0 or any(a >= 0 for a in areas[1:]):
+            wound.append(at)
+    out = []
+    if dup:
+        out.append(f"{len(dup)} forest(s) with duplicate vertices near {'; '.join(dup[:6])} - keep all "
+                   "vertices of a forest, holes included, at least 1 m apart")
+    if wound:
+        out.append(f"{len(wound)} forest(s) wound the wrong way for WED near {'; '.join(wound[:6])} - outer "
+                   "ring counter-clockwise, holes clockwise, no duplicate at the westernmost vertex")
+    return out
 
 
 @check("boundary_close_vertices", "Airport boundary vertices too close together "

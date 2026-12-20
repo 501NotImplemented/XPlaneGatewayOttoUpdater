@@ -1,7 +1,7 @@
 import math
 from types import SimpleNamespace
 
-from gwup import aptdat, dsftxt
+from gwup import aptdat, dsftxt, rules
 from gwup.rules import checks
 
 APT = """I
@@ -367,3 +367,41 @@ def test_tower_viewpoint_is_countable():
     assert len(checks.feature_count(c, opt)) == 1
     c.apt.viewpoints.append({"pos": (50.17, 23.06), "height": 30, "name": "Tower"})
     assert checks.feature_count(c, opt) == []
+
+
+def _forest(*rings, param=200):
+    """DSF text of one forest; ring points are (east, north) metres."""
+    out = ["POLYGON_DEF lib/test/oak.for", f"BEGIN_POLYGON 0 {param} 2"]
+    for r in rings:
+        out += ["BEGIN_WINDING"]
+        out += [f"POLYGON_POINT {30 + x / 71700:.9f} {50 + y / 111250:.9f}" for x, y in r] + ["END_WINDING"]
+    c = ctx(dsf_text="\n".join(out + ["END_POLYGON"]) + "\n")
+    c.fr = rules.Frame(50.0, 30.0)
+    return c
+
+
+CCW = [(0, 0), (100, 0), (100, 100), (0, 100)]
+HOLE = [(40, 40), (40, 60), (60, 60), (60, 40)]
+
+
+def test_forest_rings_clean_with_hole_passes():
+    assert checks.forest_rings(_forest(CCW, HOLE), {}) == []
+
+
+def test_forest_rings_hole_touching_outline():
+    out = checks.forest_rings(_forest(CCW, [(100, 100), (60, 40), (40, 60)]), {})
+    assert len(out) == 1 and "duplicate vertices" in out[0]
+
+
+def test_forest_rings_duplicate_at_westernmost_vertex_is_also_wound():
+    out = checks.forest_rings(_forest([(-10, 50), (-10, 50), *CCW]), {})
+    assert len(out) == 2 and "duplicate" in out[0] and "wound" in out[1]
+
+
+def test_forest_rings_clockwise():
+    out = checks.forest_rings(_forest(CCW[::-1]), {})
+    assert len(out) == 1 and "wound" in out[0]
+
+
+def test_forest_rings_ignores_individual_trees():
+    assert checks.forest_rings(_forest(CCW[::-1] + CCW[:1], param=767), {}) == []
