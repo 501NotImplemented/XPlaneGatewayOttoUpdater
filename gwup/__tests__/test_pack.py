@@ -31,3 +31,13 @@ def test_tile_path():
 
 def test_two_tiles_detected():
     assert len(pack.tiles(TXT + "OBJECT 0 26.01 48.57 0\n")) == 2
+
+
+def test_tile_from_exclusions_only():
+    # a layout whose DSF holds only exclusion zones still needs its tile (XUKL118)
+    txt = "PROPERTY sim/overlay 1\nPROPERTY sim/exclude_for 32.831016/45.585257/32.831633/45.585839\n"
+    assert pack.tiles(txt) == {(45, 32)}
+
+
+def test_tile_from_agl_object():
+    assert pack.tiles("OBJECT_AGL 0 25.05 48.57 9.6 90\n") == {(48, 25)}

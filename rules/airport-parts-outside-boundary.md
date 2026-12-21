@@ -3,6 +3,7 @@
 severity: error
 check: airport_parts_outside_boundary
 tolerance_m: 5
-keywords: should be completely inside airport boundary | outside (or intersected by) the airport boundary
+pavement_tolerance_m: 0.5
+keywords: should be completely inside airport boundary | not fully inside airport boundary | outside (or intersected by) the airport boundary
 
 Fix: Extend the boundary around every runway, pavement, ramp start, windsock, beacon and sign.

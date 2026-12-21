@@ -49,15 +49,19 @@ def source_files(icao: str, src: str) -> tuple[Path, Path | None, str]:
 
 
 def _coords(text: str):
-    """(lon, lat) of every placed vertex and object in a DSF text."""
+    """(lon, lat) of every placed vertex, object and exclusion zone (its centre) in a DSF text."""
     for line in text.splitlines():
         t = line.split()
         if not t:
             continue
+        if t[0] == "PROPERTY" and len(t) >= 3 and t[1].startswith("sim/exclude_"):
+            w, s, e, n = (float(v) for v in t[2].split("/"))
+            yield (w + e) / 2, (s + n) / 2
+            continue
         if t[0] in ("POLYGON_POINT", "SEGMENT", "SEGMENT_CURVED") and len(t) >= 3:
             i = 1 if t[0] == "POLYGON_POINT" else 2
             yield float(t[i]), float(t[i + 1])
-        elif t[0] == "OBJECT" and len(t) >= 4:
+        elif t[0] in ("OBJECT", "OBJECT_AGL", "OBJECT_MSL") and len(t) >= 4:
             yield float(t[2]), float(t[3])
 
 

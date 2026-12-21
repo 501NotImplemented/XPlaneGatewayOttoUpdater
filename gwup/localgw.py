@@ -46,7 +46,13 @@ def _airport_record(icao: str, meta: dict) -> dict:
     if not meta.get("new_airport"):
         return gateway.airport(icao)
     from . import newapt
-    apt = newapt.gateway_listing(icao)
+    try:
+        apt = newapt.gateway_listing(icao)
+    except requests.RequestException as e:
+        # The real Gateway answering 503 used to kill WED's import (UKTO9, 2026-12-20: "Server
+        # returned nothing"); a new airport's record can be synthesised from our metadata.
+        print(f"[localgw] Gateway unavailable ({e}); synthesising the airport record", flush=True)
+        apt = None
     if apt is None:
         m = meta["airport"]
         apt = {"icao": icao, "airportName": m.get("airportName", icao), "latitude": m.get("latitude"),

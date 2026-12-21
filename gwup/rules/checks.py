@@ -690,9 +690,12 @@ def ramp_incursion_objects(ctx, opt):
             else:
                 facs.append(ring)
     bad = []
+    roofs = [ctx.fr.xy(h["pos"]) for h, _, _ in _roof_pads(ctx)]
     for s in ctx.apt.startups:
         if s["type"] == "legacy":
             continue
+        if any(math.dist(ctx.fr.xy(s["pos"]), p) < 3 for p in roofs):
+            continue                     # a start on a rooftop helipad stands on the building (rooftop_helipad)
         box = _ramp_box(ctx.fr, s, 0.8)
         hit = [o.asset.rsplit("/", 1)[-1] for o, xy in objs if _inside(xy, box)]
         if not hit and any(any(_inside(p, box) for p in f) or any(_inside(c, f) for c in box) for f in facs):
@@ -851,7 +854,8 @@ def feature_count(ctx, opt):
 
 @check("airport_parts_outside_boundary",
        "Runways, pavements, ramp starts, windsocks, beacons or signs outside the boundary",
-       tolerance_m="how far outside still counts as on the boundary (default 5)")
+       tolerance_m="how far outside still counts as on the boundary (default 5)",
+       pavement_tolerance_m="the same for pavement vertices (default 0.5: WED allows none)")
 def airport_parts_outside_boundary(ctx, opt):
     if not ctx.bnd:
         return []
@@ -860,7 +864,10 @@ def airport_parts_outside_boundary(ctx, opt):
     for rw in ctx.apt.runways:
         if any(_outside(ctx, e["pos"], tol) for e in rw["ends"]):
             out.append(f"runway {rw['ends'][0]['name']}/{rw['ends'][1]['name']} reaches outside the boundary")
-    pav = [c for c in ctx.apt.pavements if any(_outside(ctx, q, tol) for r in c.rings for q in r)]
+    # WED allows a pavement no way out of the boundary ("Taxiway not fully inside airport
+    # boundary", UKTO9: a yard corner 2 m past the fence passed the 5 m tolerance)
+    ptol = float(opt.get("pavement_tolerance_m", 0.5))
+    pav = [c for c in ctx.apt.pavements if any(_outside(ctx, q, ptol) for r in c.rings for q in r)]
     if pav:
         out.append(f"{len(pav)} pavement(s) reach outside the boundary, e.g. line {pav[0].line_no}")
     for label, items in (("ramp start", ctx.apt.startups), ("windsock", ctx.apt.windsocks),
@@ -1083,6 +1090,46 @@ def forest_rings(ctx, opt):
     return out
 
 
+@check("runway_end_order", "Runway ends or runway routes WED does not recognise (high number first, unknown runway)")
+def runway_end_order(ctx, opt):
+    """WED names a land runway by its record order and wants the low-numbered end (01-18) first; with
+    the high end first it is '19/01', an error, and every route set to 01/19 has no runway."""
+    out, names = [], set()
+    for rw in ctx.apt.runways:
+        if rw["kind"] != "land":
+            continue
+        nums = [str(e["name"]) for e in rw["ends"]]
+        names.add("/".join(nums))
+        d = re.match(r"\d+", nums[0])
+        if d and int(d.group()) > 18:
+            out.append(f"runway {'/'.join(nums)}: the low-numbered end must come first - write it as {'/'.join(nums[::-1])} "
+                       "(swap the two end blocks of the 100 record)")
+    return out
+
+
+@check("draped_crossing", "Draped polygons whose outline crosses itself (WED: 'crossing or self-intersecting segments')")
+def draped_crossing(ctx, opt):
+    """A loop road drawn as one ribbon crosses itself where its ends meet; straight chords are compared.
+    A Bezier corner is written as the same vertex twice, so repeated vertices count once."""
+    def cross(a, b, c, d):
+        o = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        return o(a, b, c) * o(a, b, d) < 0 and o(c, d, a) * o(c, d, b) < 0
+    out = []
+    for f in ctx.dsf.polygons:
+        if f.kind != "pol" or f.param == "65535":
+            continue
+        for r in f.rings:
+            r = [p for i, p in enumerate(r) if aptdat.dist_m(p, r[i - 1]) > 0.02]
+            q = [ctx.fr.xy(p) for p in r]
+            n = len(q)
+            hit = next((i for i in range(n) for j in range(i + 2, n) if (i, j) != (0, n - 1)
+                        and cross(q[i], q[(i + 1) % n], q[j], q[(j + 1) % n])), None)
+            if hit is not None:
+                out.append(f"{f.asset.rsplit('/', 2)[-2]}/{f.asset.rsplit('/', 1)[-1]} near {r[hit][0]:.6f},{r[hit][1]:.6f} "
+                           "crosses itself - split a loop road into two overlapping pieces")
+    return out
+
+
 @check("boundary_close_vertices", "Airport boundary vertices too close together "
        "(WED: 'Airport Boundary has too close (<30m) vertices')",
        min_m="vertices closer than this are an error (default 30)")
@@ -1263,3 +1310,116 @@ def facade_height(ctx, opt):
         bad[key] = bad.get(key, 0) + 1
     return [f"{sum(bad.values())} facade(s) with an unsupported height: "
             + ", ".join(f"{n}x {k}" for k, n in list(bad.items())[:6])] if bad else []
+
+
+@lru_cache(maxsize=256)
+def _fac_roofs(asset: str) -> dict:
+    """{nominal height: roof surface height} of the floors whose roof is hard (HARD_ROOF), m.
+    The surface lies below the parapet: warehouses/flat is h_10m with ROOF_HEIGHT 9.6."""
+    out, h, hard = {}, None, False
+    try:
+        for line in open(_fac_files().get(asset), encoding="latin-1"):
+            t = line.split()
+            if not t:
+                continue
+            if t[0] == "FLOOR":
+                m = re.match(r"h_(\d+(?:\.\d+)?)m", t[1] if len(t) > 1 else "")
+                h, hard = (float(m.group(1)) if m else None), False
+            elif t[0] == "HARD_ROOF":
+                hard = True
+            elif t[0] == "ROOF_HEIGHT" and hard and h is not None:
+                out[h] = max(out.get(h, 0.0), *(float(x) for x in t[1:]))
+    except (OSError, TypeError, ValueError):
+        return {}
+    return out
+
+
+def _roof_pads(ctx) -> list:
+    """Helipads (102) whose centre lies inside a closed building facade: [(helipad, facade, ring)]."""
+    out = []
+    for h in getattr(ctx.apt, "helipads", []):
+        xy = ctx.fr.xy(h["pos"])
+        for f in ctx.dsf.polygons:
+            if f.kind != "fac" or not f.rings or len(f.rings[0]) < 3 or _fac_ring(f.asset) == 0:
+                continue
+            ring = [ctx.fr.xy(p) for p in f.rings[0]]
+            if _inside(xy, ring):
+                out.append((h, f, ring))
+                break
+    return out
+
+
+@check("rooftop_helipad", "Rooftop helipads without a landable roof deck",
+       tolerance_m="allowed height difference between the deck and the facade roof (default 0.6)")
+def rooftop_helipad(ctx, opt):
+    """A helipad (102) is always drawn on the ground. On a roof it needs something hard at roof
+    height: a rooftop_helipad_*.obj (hard deck) set with OBJECT_AGL, as the airports shipped with
+    X-Plane do, standing on the building. The 102 itself stays transparent (surface 15)."""
+    tol, out = float(opt.get("tolerance_m", 0.6)), []
+    for h, f, ring in _roof_pads(ctx):
+        name, xy = h["name"], ctx.fr.xy(h["pos"])
+        decks = [o for o in ctx.dsf.objects
+                 if "rooftop_helipad" in o.asset and math.dist(ctx.fr.xy(o.pos), xy) < 5]
+        if h.get("surface") not in (None, "transparent"):
+            out.append(f"{name}: surface {h['surface']} is drawn on the ground inside the building - use 15 (transparent)")
+        if not decks:
+            out.append(f"{name} is inside {f.asset.rsplit('/', 1)[-1]} but has no hard deck: add "
+                       "lib/constructions/helipads/rooftop_helipad_*.obj with OBJECT_AGL at the roof height")
+            continue
+        roofs, height = _fac_roofs(f.asset), float(f.param)
+        near = min(roofs, key=lambda k: abs(k - height)) if roofs else None
+        roof = roofs[near] if near is not None and abs(near - height) <= 0.6 else height
+        for o in decks:
+            agl = (o.msl or 0.0) if o.mode == "OBJECT_AGL" else 0.0
+            if o.mode != "OBJECT_AGL" or abs(agl - roof) > tol:
+                out.append(f"{name}: deck {o.asset.rsplit('/', 1)[-1]} is at {agl:g} m, the roof at {roof:g} m")
+    return out
+
+
+@check("line_snap", "Painted lines drawn along a pavement edge without sharing its nodes",
+       near_m="a line this close to the edge, and parallel to it, was meant to lie on it (default 0.5)",
+       snap_m="nodes closer than this are the same node, as WED snaps them (default 0.005)",
+       min_len_m="shorter line segments are ignored (default 3)")
+def line_snap(ctx, opt):
+    """XUK0054: edge lines 0.1 m, then 1 cm off the asphalt edge were declined twice. Lying on the edge
+    is not enough: the polygon needs a node of its own where the line starts, bends and ends."""
+    near, snap, min_len = (float(opt.get(k, d)) for k, d in (("near_m", 0.5), ("snap_m", 0.005), ("min_len_m", 3)))
+    pav = [(f"pavement '{c.name or '(unnamed)'}'", r) for c in ctx.apt.pavements for r in c.rings]
+    lines = [(f"line '{c.name or '(unnamed)'}'", r, cl) for c in ctx.apt.lines for r, cl in zip(c.rings, c.closed)]
+    for p in ctx.dsf.polygons:
+        short = p.asset.rsplit("/", 1)[-1]
+        if p.kind == "pol" and "/ground/pavement/" in p.asset and p.param != "65535":
+            pav += [(short, r) for r in p.rings]
+        elif p.kind == "lin" and ("/lines/" in p.asset or "/markings/" in p.asset):
+            lines += [(short, r, p.param == "1") for r in p.rings]
+    edges = []
+    for name, r in pav:
+        q = [ctx.fr.xy(p) for p in r]
+        edges += [(name, q[i - 1], q[i]) for i in range(len(q)) if math.dist(q[i - 1], q[i]) > snap]
+
+    def off(p, a, b):
+        """distance of p from segment a-b"""
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+        return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
+
+    out = []
+    for lname, r, closed in lines:
+        q = [ctx.fr.xy(p) for p in r]
+        loose = {}
+        for i in range(0 if closed else 1, len(q)):
+            j = (i - 1) % len(q)
+            if math.dist(q[i], q[j]) < min_len:
+                continue
+            for pname, a, b in edges:
+                if off(q[i], a, b) > near or off(q[j], a, b) > near:
+                    continue
+                for k in (i, j):
+                    if min(math.dist(q[k], a), math.dist(q[k], b)) > snap:
+                        loose[k] = (pname, off(q[k], a, b))
+        if loose:
+            k, (pname, d) = next(iter(sorted(loose.items())))
+            out.append(f"{lname} runs along the edge of {pname}: {len(loose)} node(s) not snapped to a node of it, "
+                       f"e.g. {r[k][0]:.7f},{r[k][1]:.7f} ({d:.2f} m off the edge) - add a polygon node there "
+                       "and put both on the same coordinates")
+    return out
