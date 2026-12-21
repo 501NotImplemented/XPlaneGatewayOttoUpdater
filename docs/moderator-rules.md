@@ -74,6 +74,11 @@ boundary itself removes nothing at runtime. How zones act:
 - 'Forests' (`sim/exclude_for`) zones cut tree by tree (DSF spec, since X-Plane 9); 'Roads'
   (`_net`) zones are modelled as cutting by area (not tested in the sim yet).
 
+An `.ags` polygon's windings are open contours that only together form its outline and holes
+(Laminar's autogen string spec), so they are joined before filling. Until 2026-12-21 each was
+closed on its own, which invented areas in polygons of three or more windings (UKLU: 4.7 ha across
+an approved apron) and hid others.
+
 Slivers within 6 m of the boundary line are ignored.
 
 ## How the checks work

@@ -405,3 +405,57 @@ def test_forest_rings_clockwise():
 
 def test_forest_rings_ignores_individual_trees():
     assert checks.forest_rings(_forest(CCW[::-1] + CCW[:1], param=767), {}) == []
+
+
+# --- default autogen: the zone that really removes it (XUK006B)
+
+from gwup.rules import default_scenery as ds
+
+PAD = [(50.0000, 20.0000), (50.0000, 20.0005), (50.0004, 20.0005), (50.0004, 20.0000)]
+
+
+def _ags(s, w, n, e):
+    return {"asset": "lib/g10/autogen/natural.ags", "rings": [[(s, w), (s, e), (n, e), (n, w)]]}
+
+
+def test_zone_over_the_pad_removes_nothing_but_zone_for_does():
+    strip = _ags(49.998, 19.999, 50.006, 20.002)
+    assert not ds.vertex_excluded(strip, [(20.0, 50.0, 20.0005, 50.0004)])
+    z = ds.zone_for(strip, PAD, [strip])
+    assert ds.vertex_excluded(strip, [z["box"]]) and z["extra_m2"] == 0
+    w, s, e, n = z["box"]
+    assert any(s <= la <= n and w <= lo <= e for la, lo in PAD)      # touches the airport
+
+
+def test_zone_for_prefers_the_vertex_that_spares_the_neighbours():
+    strip = _ags(49.998, 19.999, 50.006, 20.002)
+    houses = _ags(49.9985, 19.9992, 49.9995, 19.9998)               # on the way to the nearest vertex
+    z = ds.zone_for(strip, PAD, [strip, houses])
+    assert z["extra_m2"] == 0 and z["vertex"] != (49.998, 19.999)
+
+
+def test_area_of_a_ring_that_crosses_itself():
+    k = 111320 * math.cos(math.radians(50))
+    bow = [(50.0, 20.0), (50.0, 20 + 200 / k), (50 + 200 / 111320, 20.0), (50 + 200 / 111320, 20 + 200 / k)]
+    assert abs(ds._area_m2([bow]) - 20000) < 1500      # two triangles; their signed areas cancel out
+
+
+def test_ags_contours_are_joined_into_one_outline():
+    # An L: four open contours in the order the default tile stores them (UKLU), not four rings.
+    a, b, c, d, e, f = (50.0, 20.0), (50.0, 20.004), (50.001, 20.004), (50.001, 20.001), (50.004, 20.001), (50.004, 20.0)
+    windings = [[a, b, c], [e, f], [f, a], [c, d, e]]
+    rings = ds.join_contours(windings)
+    assert len(rings) == 1 and rings[0][0] == rings[0][-1] and set(rings[0]) == {a, b, c, d, e, f}
+    cv = ds._Canvas(49.9995, 19.9995, 50.0045, 20.0045)
+    m = cv.mask()
+    cv.fill(m, rings)
+    x, y = cv.px((50.002, 20.002))                     # the notch: open ground
+    assert not m.getpixel((int(x), int(y)))
+    x, y = cv.px((50.0005, 20.002))
+    assert m.getpixel((int(x), int(y)))
+
+
+def test_ags_hole_stays_its_own_ring():
+    outer = [[(50.0, 20.0), (50.0, 20.004), (50.004, 20.004)], [(50.004, 20.004), (50.004, 20.0), (50.0, 20.0)]]
+    hole = [(50.001, 20.001), (50.002, 20.001), (50.002, 20.002), (50.001, 20.001)]
+    assert len(ds.join_contours([hole, *outer])) == 2

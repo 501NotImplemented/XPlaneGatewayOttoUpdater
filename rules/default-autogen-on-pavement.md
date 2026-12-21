@@ -9,4 +9,4 @@ keywords: autogen housing | housing object incursion | housing and tree | autoge
 
 Fix: Pavement or buildings outside the boundary get default houses on them: extend the boundary to the airport edge, or add an exclusion zone there.
 
-Inside the boundary X-Plane 12 suppresses autogen buildings itself, so only areas outside it are reported.
+Only areas outside the boundary are reported here; the boundary itself suppresses nothing, autogen inside it is the separate error `default-autogen-inside-boundary`. The message prints the zone that reaches a vertex of the polygon.

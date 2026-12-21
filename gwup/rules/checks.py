@@ -935,6 +935,7 @@ def library_status(ctx, opt):
 _DEFAULT_WHAT = {
     "forest_on_built": "default forest on pavement, runway, buildings or objects",
     "forest_inside": "default forest inside the airport boundary",
+    "autogen_inside": "default autogen inside the airport boundary",
     "autogen_on_built": "default autogen on pavement/buildings outside the boundary",
     "roads_on_built": "default road network on pavement, runway or buildings",
 }
@@ -960,6 +961,16 @@ def default_scenery(ctx, opt):
         return []
     where = ", ".join(f"{a:.0f} m2 at {la:.5f},{lo:.5f}" for a, la, lo in found[:5])
     more = f" (+{len(found) - 5} more)" if len(found) > 5 else ""
+    if what.startswith("autogen"):
+        # "a zone covering just that spot" is what XUK006B #113410 had: it removed nothing
+        zones = "; ".join(
+            f"{z['asset'].rsplit('/', 1)[-1]} ({z['m2'] / 1e4:.1f} ha) goes with one Objects + Facades zone "
+            f"{'/'.join(f'{v:.6f}' for v in z['box'])} (w/s/e/n), which reaches its vertex "
+            f"{z['vertex'][0]:.6f},{z['vertex'][1]:.6f}"
+            + (f" but also removes {z['extra_m2'] / 1e4:.1f} ha of other autogen" if z["extra_m2"] else "")
+            for z in ds.autogen_fixes(res, what, float(opt.get("min_m2", 50))))
+        return [f"{_DEFAULT_WHAT.get(what, what)}: {where}{more} - a zone over the spot itself removes nothing, "
+                f"it must hold a vertex of the autogen polygon: {zones or 'see default_scenery.zone_for'}"]
     return [f"{_DEFAULT_WHAT.get(what, what)}: {where}{more} - if imagery shows open ground there, add one "
             f"'{opt.get('exclusion', 'Forests')}' exclusion zone covering just that spot (or check the boundary); "
             f"no zones anywhere else"]

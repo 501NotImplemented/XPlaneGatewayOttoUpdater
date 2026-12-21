@@ -57,6 +57,23 @@ def tile_lines(dsf: Path):
         p.stdout.close()
         p.wait()
 
+def join_contours(windings: list) -> list:
+    """Closed rings of an .ags polygon. Its windings are open polylines (the sides that spawn tiles
+    come first), in any order, that only together form the outline and its holes - not one ring
+    each (Laminar's .ags spec; all 16183 .ags of three tiles close this way). Closing every winding
+    by itself invents areas: at UKLU a 5 ha wedge across an approved apron and runway."""
+    left, rings = [list(r) for r in windings if r], []
+    while left:
+        ring = left.pop(0)
+        while ring[0] != ring[-1] or len(ring) == 1:
+            nxt = next((i for i, r in enumerate(left) if r[0] == ring[-1]), None)
+            if nxt is None:
+                break
+            ring += left.pop(nxt)[1:]
+        rings.append(ring)
+    return rings
+
+
 def read_default(s, w, n, e) -> dict:
     """Forest / autogen / facade polygons and road segments of the default scenery that reach
     into a bbox (by extent, so a large forest wrapping the whole bbox is kept too)."""
@@ -94,6 +111,8 @@ def read_default(s, w, n, e) -> dict:
                 allpts = [p for r in cur["rings"] for p in r]
                 if kind and allpts and inb(allpts):
                     res[kind].append(cur)
+                    if a.endswith(".ags"):
+                        cur["rings"] = join_contours(cur["rings"])
                 cur = None
             elif k == "SHAPE_" and seg is not None:
                 v = line.split()
@@ -127,9 +146,8 @@ class _Canvas:
             ImageDraw.Draw(m).polygon([self.px(p) for p in ring], fill=v)
 
     def fill(self, m, rings):
-        """Even-odd fill of all windings into mask m (OR). Default-tile .ags/.agb polygons are not
-        'first ring = outer, rest = holes': one polygon holds many separate blocks (CCW) with
-        holes (CW) in any order, e.g. a 2 km industrial block whose first ring is a 15 m hole."""
+        """Even-odd fill of all closed rings into mask m (OR): outlines and holes come in any order.
+        The windings of an .ags must be joined into rings first (join_contours)."""
         acc = None
         for r in rings:
             if len(r) < 3:
@@ -246,9 +264,11 @@ def analyse(apt, dsf, edge_m: float = 6.0) -> dict:
     forest = shown(default["forests"], "for")
     obj_boxes = [b for k, b in dsf.exclusion_boxes() if k in ("obj", "fac")]
     autogen = cv.mask()
-    for p in default["autogen"]:
-        if not vertex_excluded(p, obj_boxes):
-            cv.fill(autogen, p["rings"])
+    # default facades (point_building_*.fac) are buildings too, and the same zones remove them:
+    # UKKM had one standing in a modelled building, unreported
+    autogen_shown = [p for p in default["autogen"] + default["facades"] if not vertex_excluded(p, obj_boxes)]
+    for p in autogen_shown:
+        cv.fill(autogen, p["rings"])
     roads = cv.mask()
     for sg in default["roads"]:
         cv.line(roads, sg, 8)
@@ -258,6 +278,7 @@ def analyse(apt, dsf, edge_m: float = 6.0) -> dict:
     # forest_on_built: only inside the boundary - objects on the boundary line must not
     # report the default forest just outside it (real trees there are none of our business)
     return {"canvas": cv, "tiles": default["tiles"], "inside": inside, "built": built,
+            "boundary": [p for r in bnd for p in r], "autogen_shown": autogen_shown,
             "forest_on_built": _and(_and(forest, built), inside), "forest_inside": _and(forest, core),
             # the boundary does not exclude anything at runtime (Laminar only cut tiles along the
             # boundaries known at build time), so autogen inside it is shown - XUK0057 was
@@ -283,18 +304,70 @@ def vertex_excluded(poly: dict, boxes) -> bool:
     return False
 
 
-def _area_m2(rings) -> float:
-    """Even-odd area of a multi-ring polygon (outer CCW positive, holes CW negative)."""
-    tot = 0.0
-    for r in rings:
-        if len(r) < 3:
+def zone_for(poly: dict, bnd: list, others: list[dict], margin_m: float = 4.0) -> dict | None:
+    """The Objects + Facades zone that removes one default autogen polygon.
+
+    A zone must hold a vertex of the polygon (vertex_excluded) and touch the airport, so the
+    candidates are the boxes between a boundary vertex and a polygon vertex. Returns the one
+    that takes the least other autogen/facades with it, then the smallest:
+    {"box": (w, s, e, n), "vertex": (lat, lon), "m2": area of the polygon, "extra_m2": area of the
+    other polygons lost}. `others` must reach at least as far as the box; the polygon itself in it
+    is skipped by identity."""
+    verts = {q for r in poly["rings"] for q in r}
+    if not bnd or not verts:
+        return None
+    dla = margin_m / 111320
+    dlo = dla / math.cos(math.radians(bnd[0][0]))
+    cand = []
+    for bla, blo in bnd:
+        for v in verts:
+            b = (min(blo, v[1]) - dlo, min(bla, v[0]) - dla, max(blo, v[1]) + dlo, max(bla, v[0]) + dla)
+            cand.append(((b[2] - b[0]) * (b[3] - b[1]), b, v))
+    best, area = None, {}
+    for _, b, v in sorted(cand)[:200]:
+        extra = 0.0
+        for i, p in enumerate(others):
+            if p is not poly and vertex_excluded(p, [b]):
+                if i not in area:
+                    area[i] = _area_m2(p["rings"])
+                extra += area[i]
+        if best is None or extra < best["extra_m2"]:
+            best = {"box": b, "vertex": v, "m2": _area_m2(poly["rings"]), "extra_m2": extra}
+        if not extra:
+            break
+    return best
+
+
+def autogen_fixes(res: dict, what: str, min_m2: float) -> list[dict]:
+    """zone_for() of every default autogen polygon behind the reported area, with its asset."""
+    cv, out = res["canvas"], []
+    for p in res["autogen_shown"]:
+        m = cv.mask()
+        cv.fill(m, p["rings"])
+        if _count(_and(m, res[what])) * RES * RES < min_m2:
             continue
-        k = math.cos(math.radians(r[0][0])) * 111320.0
-        a = 0.0
-        for (la1, lo1), (la2, lo2) in zip(r, r[1:] + r[:1]):
-            a += lo1 * k * la2 * 111320.0 - lo2 * k * la1 * 111320.0
-        tot += a / 2
-    return abs(tot)
+        la = [q[0] for r in p["rings"] for q in r] + [q[0] for q in res["boundary"]]
+        lo = [q[1] for r in p["rings"] for q in r] + [q[1] for q in res["boundary"]]
+        # the airport's own read_default() bbox is narrower than the zone may be: read again
+        wide = read_default(min(la), min(lo), max(la), max(lo))
+        others = [o for o in wide["autogen"] + wide["facades"] if o["rings"] != p["rings"]]
+        z = zone_for(p, res["boundary"], others)
+        if z:
+            out.append({"asset": p["asset"], **z})
+    return out
+
+
+def _area_m2(rings) -> float:
+    """Even-odd area of a multi-ring polygon, counted on the mask grid. Summing signed ring areas
+    is not enough: default autogen rings cross themselves (UKLU: 0.3 ha instead of 16.9 ha)."""
+    q = [p for r in rings for p in r]
+    if len(q) < 3:
+        return 0.0
+    cv = _Canvas(min(p[0] for p in q) - 1e-4, min(p[1] for p in q) - 1e-4,
+                 max(p[0] for p in q) + 1e-4, max(p[1] for p in q) + 1e-4)
+    m = cv.mask()
+    cv.fill(m, rings)
+    return _count(m) * RES * RES
 
 
 # exclusion type -> what of the default tile it removes ('lin', 'pol', 'str', 'bch' are not judged)

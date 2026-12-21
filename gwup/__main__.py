@@ -136,6 +136,11 @@ def cmd_lib(a):
 
 
 def cmd_check(a):
+    if a.uploaded:
+        from . import recheck
+        sys.exit(1 if recheck.run() else 0)
+    if not a.icao:
+        sys.exit("gwup check: give an airport ID, or --uploaded")
     res = check.run(a.icao, a.source)
     print(check.format_report(res))
     if a.source == "work":
@@ -442,7 +447,7 @@ def main(argv=None):
         s = sub.add_parser(name, help=help_)
         s.set_defaults(fn=fn)
         if name not in ("lib", "config", "rules", "boundaries"):
-            s.add_argument("icao", type=_icao, metavar="ID", nargs="?" if name == "new" else None,
+            s.add_argument("icao", type=_icao, metavar="ID", nargs="?" if name in ("new", "check") else None,
                            help="airport ID as on the Gateway: ICAO (UKLL) or, for airports without "
                                 "one, the local/X-Plane ID (E46, XK008Q, AE-0003)")
         return s
@@ -515,6 +520,8 @@ def main(argv=None):
     s.add_argument("--limit", type=int, default=60)
     s.add_argument("--check", nargs="*")
     s = sp("check", cmd_check, "Gateway pre-validation (exit 1 on errors)")
+    s.add_argument("--uploaded", action="store_true",
+                   help="re-check every uploaded airport the moderators have not approved yet")
     s.add_argument("--source", default="work", choices=["work", "original"])
     sp("changelog", cmd_changelog, "write CHANGELOG.md + artist_comments.txt")
     sp("wed-import", cmd_wed_import, "local gateway + WED; import & save in WED (blocks until WED exits)")
