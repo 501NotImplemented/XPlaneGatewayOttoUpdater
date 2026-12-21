@@ -132,13 +132,44 @@ def _restore(cache: Path, backup: Path, names: list[str]) -> None:
     shutil.rmtree(backup, ignore_errors=True)
 
 
+@contextlib.contextmanager
+def hidden_install(icao: str):
+    """Keep the installed "Earth nav data" (export-pack) out of the package while WED is open.
+    A package with apt.dat + DSF but no earth.wed.xml is turned into a project by WED itself, and
+    Import from Gateway then adds the same airport a second time (XUKL039)."""
+    nav = package_dir(icao) / "Earth nav data"
+    hidden = package_dir(icao).with_name("package_installed_hidden")
+    _unhide_install(nav, hidden)  # leftover from a crashed session
+    if nav.exists():
+        shutil.move(str(nav), str(hidden))
+        print("Installed apt.dat/DSF set aside while WED is open (X-Plane does not see the airport "
+              "until WED is closed).", flush=True)
+    try:
+        yield
+    finally:
+        _unhide_install(nav, hidden)
+
+
+def _unhide_install(nav: Path, hidden: Path) -> None:
+    if not hidden.exists():
+        return
+    if nav.exists():  # written meanwhile (WED export, export-pack): the newer files stay
+        kept = hidden.with_name(f"package_installed_{time.strftime('%Y%m%d-%H%M%S')}")
+        hidden.rename(kept)
+        print(f"Earth nav data was written while the installed copy was set aside; the older copy "
+              f"is in {kept}", flush=True)
+        return
+    nav.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(hidden), str(nav))
+
+
 def import_session(icao: str) -> bool:
     """Serve the work copy on a local Gateway and run WED against it until WED exits.
     Returns False when WED was closed without File > Save (the import leftovers are removed then)."""
     if is_running():
         raise RuntimeError("WED is already running - close it first (it must start with the local gateway URL)")
     ensure_package(icao)
-    with isolated_gateway_cache(icao):
+    with isolated_gateway_cache(icao), hidden_install(icao):
         _import_session(icao)
     print("WED Gateway cache restored.", flush=True)
     if not wed_xml(icao).exists():

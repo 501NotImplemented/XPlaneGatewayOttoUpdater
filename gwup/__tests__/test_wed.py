@@ -1,3 +1,4 @@
+import contextlib
 import os
 
 import pytest
@@ -105,3 +106,64 @@ def test_open_for_upload(monkeypatch):
                        (["WED.exe --package=GWUP_Y"], False)):
         monkeypatch.setattr(wed, "running_cmdlines", lambda c=cmds: c)
         assert wed.open_for_upload("X") is want
+
+
+class TestHiddenInstall:
+    """WED turns a package's apt.dat + DSF into a project when there is no earth.wed.xml yet, so an
+    installed draft plus Import from Gateway gave every element twice (XUKL039)."""
+
+    def _setup(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(wed, "package_dir", lambda icao: tmp_path / "package")
+        nav = tmp_path / "package" / "Earth nav data"
+        (nav / "+40+030").mkdir(parents=True)
+        (nav / "apt.dat").write_text("installed")
+        (nav / "+40+030" / "+48+033.dsf").write_text("dsf")
+        return nav
+
+    def test_hidden_during_the_session_and_restored(self, monkeypatch, tmp_path):
+        nav = self._setup(monkeypatch, tmp_path)
+        with wed.hidden_install("XTST"):
+            assert not nav.exists()
+        assert (nav / "apt.dat").read_text() == "installed"
+        assert (nav / "+40+030" / "+48+033.dsf").read_text() == "dsf"
+        assert [p.name for p in tmp_path.iterdir()] == ["package"]
+
+    def test_restored_when_the_session_fails(self, monkeypatch, tmp_path):
+        nav = self._setup(monkeypatch, tmp_path)
+        with pytest.raises(RuntimeError), wed.hidden_install("XTST"):
+            raise RuntimeError("WED did not start")
+        assert (nav / "apt.dat").read_text() == "installed"
+
+    def test_leftover_of_a_crashed_session_is_restored(self, monkeypatch, tmp_path):
+        nav = self._setup(monkeypatch, tmp_path)
+        nav.rename(tmp_path / "package_installed_hidden")  # killed before the restore
+        with wed.hidden_install("XTST"):
+            assert not nav.exists()
+        assert (nav / "apt.dat").read_text() == "installed"
+
+    def test_files_exported_by_wed_are_kept(self, monkeypatch, tmp_path):
+        nav = self._setup(monkeypatch, tmp_path)
+        with wed.hidden_install("XTST"):
+            nav.mkdir()
+            (nav / "apt.dat").write_text("exported by WED")
+        assert (nav / "apt.dat").read_text() == "exported by WED"
+        kept = [p for p in tmp_path.iterdir() if p.name != "package"]
+        assert len(kept) == 1 and (kept[0] / "apt.dat").read_text() == "installed"
+
+    def test_nothing_installed(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(wed, "package_dir", lambda icao: tmp_path / "package")
+        (tmp_path / "package").mkdir()
+        with wed.hidden_install("XTST"):
+            pass
+        assert not list((tmp_path / "package").iterdir())
+
+    def test_import_session_hides_the_install(self, monkeypatch, tmp_path):
+        nav = self._setup(monkeypatch, tmp_path)
+        seen = []
+        monkeypatch.setattr(wed, "is_running", lambda: False)
+        monkeypatch.setattr(wed, "ensure_package", lambda icao: tmp_path / "package")
+        monkeypatch.setattr(wed, "isolated_gateway_cache", lambda icao: contextlib.nullcontext())
+        monkeypatch.setattr(wed, "_import_session", lambda icao: seen.append(nav.exists()))
+        assert wed.import_session("XTST") is False  # nothing saved
+        assert seen == [False]
+        assert (nav / "apt.dat").exists()
