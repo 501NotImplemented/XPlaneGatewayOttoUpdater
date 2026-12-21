@@ -36,7 +36,17 @@ def cmd_fetch(a):
 
 def cmd_new(a):
     from . import newapt
-    res = newapt.create(a.icao, a.lat, a.lon, a.name, a.city, a.elev_ft, not a.no_ourairports, a.force)
+    from .claims import ClaimError
+    if bool(a.icao) == bool(a.temp):
+        raise SystemExit("gwup new: give either an ID or --temp")
+    if a.temp and a.force:
+        raise SystemExit("gwup new: --force re-seeds an existing ID, it has no meaning with --temp")
+    try:
+        res = newapt.create(a.icao, a.lat, a.lon, a.name, a.city, a.elev_ft, not a.no_ourairports, a.force,
+                            temp=a.temp, allow_near=a.allow_near)
+    except (ClaimError, FileExistsError, ValueError) as e:
+        raise SystemExit(f"gwup new: {e}") from None
+    a.icao = res["id"]
     print(f"seeded new airport {a.icao} -> {res['dir']} ({res['runways']} runway(s))")
     for line in res["report"]:
         print("  -", line)
@@ -432,7 +442,7 @@ def main(argv=None):
         s = sub.add_parser(name, help=help_)
         s.set_defaults(fn=fn)
         if name not in ("lib", "config", "rules", "boundaries"):
-            s.add_argument("icao", type=_icao, metavar="ID",
+            s.add_argument("icao", type=_icao, metavar="ID", nargs="?" if name == "new" else None,
                            help="airport ID as on the Gateway: ICAO (UKLL) or, for airports without "
                                 "one, the local/X-Plane ID (E46, XK008Q, AE-0003)")
         return s
@@ -452,6 +462,10 @@ def main(argv=None):
     s.add_argument("--scenery", type=int)
     s.add_argument("--force", action="store_true")
     s = sp("new", cmd_new, "seed a NEW airport (not on the Gateway yet) from CIFP/OurAirports/coordinates")
+    s.add_argument("--temp", nargs="?", const="XUKL", metavar="PREFIX",
+                   help="local draft without a Gateway code: take the next free temporary ID (XUKL001, ...)")
+    s.add_argument("--allow-near", action="store_true",
+                   help="create it although another local airport lies within 1 km")
     s.add_argument("--lat", type=float)
     s.add_argument("--lon", type=float)
     s.add_argument("--name")

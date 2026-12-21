@@ -79,6 +79,7 @@ python -m gwup --help
 | --- | --- |
 | Download recommended version | `gwup fetch UKLL` |
 | Seed a new airport (not on the Gateway yet) | `gwup new CYAC` or `gwup new XXXX --lat 50.41 --lon 30.44 --name "..."` |
+| Seed a local draft that has no Gateway code | `gwup new --temp --lat 50.41 --lon 30.44 --name "..."` (takes the next free `XUKL0NN`) |
 | Summary | `gwup info UKLL -v` |
 | Satellite sheets + overlay | `gwup imagery UKLL --set apron --zoom 18 --bbox s,w,n,e --overlay original work` (at ≤ 0.8 m/px every object is drawn with its real model outline, yellow) |
 | Pixels → coordinates | `gwup px2ll UKLL --set apron --sheet r0c0 --points "x,y x,y" --fmt apt --closed` |
@@ -118,6 +119,8 @@ python -m gwup --help
   country/region metadata voted from nearby Gateway airports, and a placeholder boundary that
   `check` rejects until it is traced. It warns when a Gateway airport with another ID lies
   within 3 km (likely a duplicate). The WED import then has no parent (`scenery_id` -1).
+  The ID is reserved before any download, so parallel sessions never share a folder, and the
+  command refuses a place within 1 km of another local airport unless `--allow-near` is given.
 - **Approval** is bound to a hash of `work/` and `earth.wed.xml`; any later edit voids it.
 - Imagery: ESRI World Imagery tiles (as offered in WED), cached locally, used only as a
   tracing reference and never packaged.

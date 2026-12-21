@@ -27,7 +27,7 @@ from pathlib import Path
 
 import requests
 
-from . import aptdat, config, gateway
+from . import aptdat, claims, config, gateway
 
 OA_BASE = "https://davidmegginson.github.io/ourairports-data"
 OA_FILES = ("airports.csv", "runways.csv", "airport-frequencies.csv")
@@ -307,13 +307,41 @@ def _dsf_seed() -> str:
                       "PROPERTY sim/overlay 1", ""])
 
 
-def create(ident: str, lat: float | None = None, lon: float | None = None, name: str | None = None,
+def create(ident: str | None, lat: float | None = None, lon: float | None = None, name: str | None = None,
            city: str | None = None, elev_ft: float | None = None, use_ourairports: bool = True,
-           force: bool = False) -> dict:
-    ident = ident.upper()
+           force: bool = False, temp: str | None = None, allow_near: bool = False) -> dict:
+    """Seed `ident`, or the next free temporary ID with prefix `temp` (then `ident` is None).
+
+    The ID is reserved before any network request, see claims.py."""
+    if temp:
+        if lat is None or lon is None or not name:
+            raise ValueError("a temporary ID needs --lat, --lon and --name")
+        ident, created = claims.claim_temp(temp, name=name), True
+    else:
+        ident = ident.upper()
+        base = config.airport_dir(ident)
+        if (base / "work").exists():
+            if not force:
+                raise FileExistsError(f"{base} already exists (use --force to re-seed)")
+            return _seed(ident, lat, lon, name, city, elev_ft, use_ourairports, None)
+        created = not base.exists()
+        claims.claim(ident, name=name)
+    try:
+        res = _seed(ident, lat, lon, name, city, elev_ft, use_ourairports, allow_near)
+    except BaseException:
+        claims.release(ident, created)
+        raise
+    claims.done(ident)
+    return res
+
+
+def _seed(ident: str, lat: float | None, lon: float | None, name: str | None, city: str | None,
+          elev_ft: float | None, use_ourairports: bool, allow_near: bool | None) -> dict:
+    """allow_near None: re-seeding an existing folder, its place is not checked again."""
     base = config.airport_dir(ident)
-    if (base / "work").exists() and not force:
-        raise FileExistsError(f"{base} already exists (use --force to re-seed)")
+    near = []
+    if allow_near is not None and lat is not None and lon is not None:
+        near = claims.guard_place(ident, lat, lon, name, allow_near)
     row = listed(ident)
     gw = gateway_listing(ident) if row else None
     if row and not gw:   # listed, but the detail endpoint does not serve it: use the list row
@@ -344,6 +372,9 @@ def create(ident: str, lat: float | None = None, lon: float | None = None, name:
     else:
         raise RuntimeError(f"no data for {ident}: give --lat and --lon (and --name)")
     report.append(f"reference point {lat:.6f},{lon:.6f} from {src}")
+    if allow_near is not None and src != "user":    # the place is known only now
+        near = claims.guard_place(ident, lat, lon, name, allow_near)
+    report += near
     if oa and src == "user":
         d = aptdat.dist_m((lat, lon), (float(oa["latitude_deg"]), float(oa["longitude_deg"])))
         if d > 5000:
@@ -410,4 +441,4 @@ def create(ident: str, lat: float | None = None, lon: float | None = None, name:
     if not gw:
         report.append(f"{ident} is not listed on the Gateway: a new airport ID must be an official code "
                       "(ICAO, or the national/FAA code); moderators decline invented IDs")
-    return {"dir": str(base), "report": report, "runways": len(rws)}
+    return {"id": ident, "dir": str(base), "report": report, "runways": len(rws)}
