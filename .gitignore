@@ -2,6 +2,6 @@
 __pycache__/
 *.pyc
 # local machine configuration
-gwup.toml
+ottoupdater.toml
 # working data: Gateway downloads, imagery, WED projects, review state (never published)
 airports/

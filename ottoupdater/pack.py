@@ -1,14 +1,14 @@
-"""Build a standalone scenery pack (Earth nav data/apt.dat + a compiled DSF) from a gwup layout.
+"""Build a standalone scenery pack (Earth nav data/apt.dat + a compiled DSF) from a ottoupdater layout.
 
 Uses: update the author's own pack after approve, start a custom pack on top of the version
 that went to the Gateway, rebuild a local pack from the uploaded version after the user edited
-it in WED. The source is `work/`, `original/`, the version recorded by `gwup uploaded`, or any
+it in WED. The source is `work/`, `original/`, the version recorded by `ottoupdater uploaded`, or any
 Gateway scenery id.
 
-The DSF text gwup keeps (and WED uploads) spans the whole planet (sim/west -180 ...); DSFTool
+The DSF text ottoupdater keeps (and WED uploads) spans the whole planet (sim/west -180 ...); DSFTool
 needs the 1x1 degree tile instead, so the bounds are rewritten. Files already in the pack are
 never deleted: apt.dat and the DSF are replaced only with --force and backed up next to
-themselves first (*.bak_gwup_<time>; X-Plane loads only apt.dat and *.dsf).
+themselves first (*.bak_ottoupdater_<time>; X-Plane loads only apt.dat and *.dsf).
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def source_files(icao: str, src: str) -> tuple[Path, Path | None, str]:
     if src == "uploaded":
         sid = state.load(icao).get("uploaded", {}).get("scenery_id")
         if not sid:
-            raise SystemExit(f"{icao}: no upload recorded (gwup uploaded {icao} <sceneryId>)")
+            raise SystemExit(f"{icao}: no upload recorded (ottoupdater uploaded {icao} <sceneryId>)")
     elif src.isdigit():
         sid = int(src)
     else:
@@ -90,7 +90,7 @@ def tile_path(south: int, west: int) -> str:
 
 
 def _backup(p: Path, stamp: str) -> Path:
-    b = p.with_name(f"{p.name}.bak_gwup_{stamp}")
+    b = p.with_name(f"{p.name}.bak_ottoupdater_{stamp}")
     shutil.copy2(p, b)
     return b
 
@@ -108,7 +108,7 @@ def export(icao: str, dest: Path, src: str = "work", force: bool = False, with_w
         ts = tiles(text)
         if len(ts) > 1:
             raise SystemExit(f"the layout spans {len(ts)} DSF tiles {sorted(ts)}: split it by hand, "
-                             "gwup builds one tile")
+                             "ottoupdater builds one tile")
         if ts:
             (south, west), = ts
             rel = tile_path(south, west)
@@ -150,7 +150,7 @@ def export(icao: str, dest: Path, src: str = "work", force: bool = False, with_w
     for p, data in plan:
         p.parent.mkdir(parents=True, exist_ok=True)
         if p.suffix == ".dsf":
-            tmp = p.with_name(p.stem + ".gwup_tmp.txt")
+            tmp = p.with_name(p.stem + ".ottoupdater_tmp.txt")
             tmp.write_text(tile_text(text, south, west), encoding="utf-8")
             r = subprocess.run([str(config.DSFTOOL_EXE), "--text2dsf", str(tmp), str(p)],
                                capture_output=True, text=True)

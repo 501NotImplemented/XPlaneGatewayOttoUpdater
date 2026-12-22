@@ -6,4 +6,4 @@ assets: *grunge*
 max: 40
 keywords: grunge
 
-Fix: Use weathered pavement textures instead of many grunge decals. (The limit of 40 is gwup's guess; the moderator gave no number.)
+Fix: Use weathered pavement textures instead of many grunge decals. (The limit of 40 is ottoupdater's guess; the moderator gave no number.)

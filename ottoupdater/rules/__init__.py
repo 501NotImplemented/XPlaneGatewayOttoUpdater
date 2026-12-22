@@ -2,8 +2,8 @@
 the code behind them in checks.py.
 
 A rule file names a check from checks.py and its parameters; a rule without a check is a
-manual checklist item (printed by `gwup rules` and in REVIEW.md). Rules are loaded from the
-repository's rules/ folder and then from every folder in GWUP_RULES_DIRS (separated by the
+manual checklist item (printed by `ottoupdater rules` and in REVIEW.md). Rules are loaded from the
+repository's rules/ folder and then from every folder in OTTOUPDATER_RULES_DIRS (separated by the
 OS path separator); a later file with the same id replaces the earlier one, and
 `severity: off` switches a rule off.
 """
@@ -58,7 +58,7 @@ def _make(d: dict, file: str) -> Rule:
     if sev not in SEVERITIES:
         raise RuleFileError(f"{file}: severity must be one of {', '.join(SEVERITIES)}, not '{sev}'")
     if chk and chk not in CHECKS:
-        raise RuleFileError(f"{file}: unknown check '{chk}' (see `gwup rules --checks`)")
+        raise RuleFileError(f"{file}: unknown check '{chk}' (see `ottoupdater rules --checks`)")
     if not chk and sev in ("error", "warning"):
         raise RuleFileError(f"{file}: an {sev} rule needs a check; without one use severity: manual")
     if not d.get("title"):
@@ -108,7 +108,7 @@ def parse_json(text: str, file: str) -> list[Rule]:
 
 def rule_dirs() -> list[Path]:
     dirs = [config.REPO_ROOT / "rules"]
-    dirs += [Path(p).expanduser() for p in os.environ.get("GWUP_RULES_DIRS", "").split(os.pathsep) if p]
+    dirs += [Path(p).expanduser() for p in os.environ.get("OTTOUPDATER_RULES_DIRS", "").split(os.pathsep) if p]
     return dirs
 
 

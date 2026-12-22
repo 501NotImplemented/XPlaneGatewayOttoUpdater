@@ -1,4 +1,4 @@
-"""gwup - update a Scenery Gateway airport from satellite imagery (Laminar assets only).
+"""ottoupdater - update a Scenery Gateway airport from satellite imagery (Laminar assets only).
 
 Pipeline (see SKILL.md):  fetch -> imagery/overlay -> edit work/ -> check -> changelog
 -> wed-import (WED GUI: import, Mow Grass, save, validate) -> wed-sync / wed-validate -> review
@@ -38,20 +38,20 @@ def cmd_new(a):
     from . import newapt
     from .claims import ClaimError
     if bool(a.icao) == bool(a.temp):
-        raise SystemExit("gwup new: give either an ID or --temp")
+        raise SystemExit("ottoupdater new: give either an ID or --temp")
     if a.temp and a.force:
-        raise SystemExit("gwup new: --force re-seeds an existing ID, it has no meaning with --temp")
+        raise SystemExit("ottoupdater new: --force re-seeds an existing ID, it has no meaning with --temp")
     try:
         res = newapt.create(a.icao, a.lat, a.lon, a.name, a.city, a.elev_ft, not a.no_ourairports, a.force,
                             temp=a.temp, allow_near=a.allow_near)
     except (ClaimError, FileExistsError, ValueError) as e:
-        raise SystemExit(f"gwup new: {e}") from None
+        raise SystemExit(f"ottoupdater new: {e}") from None
     a.icao = res["id"]
     print(f"seeded new airport {a.icao} -> {res['dir']} ({res['runways']} runway(s))")
     for line in res["report"]:
         print("  -", line)
     state.mark(a.icao, "fetched", scenery_id=None, new_airport=True)
-    print("Next: gwup imagery", a.icao, "--set overview; trace boundary, pavements, ATC network, objects.")
+    print("Next: ottoupdater imagery", a.icao, "--set overview; trace boundary, pavements, ATC network, objects.")
 
 
 def cmd_info(a):
@@ -140,7 +140,7 @@ def cmd_check(a):
         from . import recheck
         sys.exit(1 if recheck.run() else 0)
     if not a.icao:
-        sys.exit("gwup check: give an airport ID, or --uploaded")
+        sys.exit("ottoupdater check: give an airport ID, or --uploaded")
     res = check.run(a.icao, a.source)
     print(check.format_report(res))
     if a.source == "work":
@@ -172,7 +172,7 @@ def cmd_wed_import(a):
                  "File > Save (Ctrl+S) before Validate.")
     state.mark(a.icao, "wed_imported", work_hash=state.work_hash(a.icao))
     if wed.validation_report(a.icao)["exists"]:
-        print(f"next: gwup wed-sync {a.icao}  (carries Mow Grass into work/ and records the validation)")
+        print(f"next: ottoupdater wed-sync {a.icao}  (carries Mow Grass into work/ and records the validation)")
 
 
 def cmd_wed_sync(a):
@@ -195,7 +195,7 @@ def cmd_wed_sync(a):
         sys.exit("work/ changed after the last wed-import - the WED project is not the work copy; re-import")
     txt = config.airport_dir(icao) / "work" / f"{icao}.txt"
     try:
-        bak = xml.with_name(xml.name + ".gwup.bak")       # the project as it was right after the import
+        bak = xml.with_name(xml.name + ".ottoupdater.bak")       # the project as it was right after the import
         n_obj, n_pol, n_mov = wedsync.wed_sync(xml, txt, bak if bak.exists() else None)
     except ValueError as e:
         sys.exit(f"wed-sync refused: {e}")
@@ -325,7 +325,7 @@ def cmd_upload_prep(a):
         if wed.is_running():
             cmds = wed.running_cmdlines()
             if any("gateway_api_url" in c for c in cmds):
-                sys.exit("refused: the running WED talks to gwup's local gateway "
+                sys.exit("refused: the running WED talks to ottoupdater's local gateway "
                          "(--gateway_api_url); close it and run upload-prep again")
             pkg = f"--package={config.package_name(icao)}"
             if cmds and not any(pkg in c for c in cmds):
@@ -344,18 +344,18 @@ def cmd_upload_prep(a):
     wed.copy_to_clipboard(ac)
     print("Artist comments copied to clipboard (Ctrl+V into WED's comment field):\n" + ac)
     print("In WED: select the airport, File > Upload to Gateway (target 'Airport Scenery Gateway'),"
-          " paste comments, log in, Upload. Then run: gwup uploaded", icao, "<sceneryId>")
+          " paste comments, log in, Upload. Then run: ottoupdater uploaded", icao, "<sceneryId>")
 
 
 def cmd_uploaded(a):
     state.mark(a.icao, "uploaded", scenery_id=a.scenery_id, content_hash=state.content_hash(a.icao))
     print("recorded")
-    # Keep Custom Scenery/GWUP_<ICAO>_<Name> until the airport ships in a released X-Plane version:
+    # Keep Custom Scenery/OttoUpdater_<ICAO>_<Name> until the airport ships in a released X-Plane version:
     # until then the sim has the airport only through this pack. --drop-link removes it afterwards
     # (the package stays in airports/<ICAO>/package; wed-import / wed-open recreate the junction).
     if not a.drop_link:
         print("kept the WED package link: drop it only once the airport is in a released X-Plane version"
-              f" (gwup uploaded {a.icao} {a.scenery_id} --drop-link)")
+              f" (ottoupdater uploaded {a.icao} {a.scenery_id} --drop-link)")
         return
     link = wed.link_path(a.icao)
     if link.exists():
@@ -439,7 +439,7 @@ def cmd_status(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="gwup", description=__doc__,
+    p = argparse.ArgumentParser(prog="ottoupdater", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -452,8 +452,8 @@ def main(argv=None):
                                 "one, the local/X-Plane ID (E46, XK008Q, AE-0003)")
         return s
 
-    s = sp("config", cmd_config, "show resolved paths (env / gwup.toml / auto-detect)")
-    s.add_argument("--init", action="store_true", help="write a gwup.toml template in the repo root")
+    s = sp("config", cmd_config, "show resolved paths (env / ottoupdater.toml / auto-detect)")
+    s.add_argument("--init", action="store_true", help="write a ottoupdater.toml template in the repo root")
     s = sp("rules", cmd_rules, "list moderator rules (rules/*.md), checks, lint, collect/mine moderator comments")
     s.add_argument("--checks", action="store_true", help="list the checks a rule file can use, with parameters")
     s.add_argument("--lint", action="store_true", help="validate the rule files")

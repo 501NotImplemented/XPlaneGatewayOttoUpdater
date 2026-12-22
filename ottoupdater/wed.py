@@ -28,13 +28,14 @@ def link_path(icao: str) -> Path:
 
 
 def stale_links(icao: str) -> list[Path]:
-    """Other junctions of this airport in Custom Scenery: GWUP_<ICAO> or GWUP_<ICAO>_<old name>."""
+    """Other junctions of this airport in Custom Scenery: OttoUpdater_<ICAO> or OttoUpdater_<ICAO>_<old name>,
+    and the same with the old GWUP_ prefix."""
     if not config.CUSTOM_SCENERY.exists():
         return []
-    stem = f"{config.PACKAGE_PREFIX}{icao.upper()}"
+    stems = [f"{prefix}{icao}".lower() for prefix in (config.PACKAGE_PREFIX, config.LEGACY_PACKAGE_PREFIX)]
     keep = link_path(icao).name.lower()
     return [p for p in config.CUSTOM_SCENERY.iterdir()
-            if (p.name.lower() == stem.lower() or p.name.lower().startswith(stem.lower() + "_"))
+            if any(p.name.lower() == s or p.name.lower().startswith(s + "_") for s in stems)
             and p.name.lower() != keep and p.is_junction()]
 
 
@@ -66,7 +67,7 @@ def open_for_upload(icao: str) -> bool:
 
 
 def ensure_package(icao: str, fresh: bool = False) -> Path:
-    """airports/<ICAO>/package, exposed to WED as Custom Scenery/GWUP_<ICAO>_<Name> (junction)."""
+    """airports/<ICAO>/package, exposed to WED as Custom Scenery/OttoUpdater_<ICAO>_<Name> (junction)."""
     pkg = package_dir(icao)
     if fresh and pkg.exists():
         if is_running():
@@ -107,7 +108,7 @@ def isolated_gateway_cache(icao: str):
     local-gateway session and restore it afterwards, so neither side sees the other's data."""
     cache = _gw_cache_dir()
     names = ["airports", "airports.cache_object_info", icao.upper()]
-    backup = cache.parent / f"gwup_backup_{icao.upper()}"
+    backup = cache.parent / f"ottoupdater_backup_{icao.upper()}"
     if backup.exists():  # leftover from a crashed session: restore it first
         _restore(cache, backup, names)
     backup.mkdir(parents=True, exist_ok=True)
@@ -201,7 +202,7 @@ def _import_session(icao: str) -> None:
     print(f"local gateway {url}  synthetic scenery id {info['synthetic_scenery_id']}", flush=True)
     proc = launch(icao, url)
     print(f"WED started (pid {proc.pid}). In WED: File > Import from Gateway > {icao} > newest "
-          "version (gwup-local) > Import; select the airport > Airport > Mow Grass (if not mowed yet); "
+          "version (ottoupdater-local) > Import; select the airport > Airport > Mow Grass (if not mowed yet); "
           "File > Save (Ctrl+S); File > Validate; close WED without saving again.", flush=True)
     watch_validation(icao, proc)
     srv.shutdown()
@@ -251,7 +252,7 @@ def _snapshot_if_new_report(rpt: Path, xml: Path, snap: Path, seen: int | None) 
 
 def canonical_project(text: str) -> list[str]:
     """earth.wed.xml content without what a save after Validate may change on its own:
-    the selection, the scenery_id gwup patches, and the order objects are written in."""
+    the selection, the scenery_id ottoupdater patches, and the order objects are written in."""
     import xml.etree.ElementTree as ET
     root = ET.fromstring(text)
     out = []
@@ -308,7 +309,7 @@ def patch_scenery_id(icao: str) -> str:
     new_text = pat.sub(lambda m: m.group(1) + str(parent) + m.group(3), text)
     if new_text != text:
         st = p.stat()
-        bak = p.with_suffix(".xml.gwup.bak")
+        bak = p.with_suffix(".xml.ottoupdater.bak")
         bak.write_text(text, encoding="utf-8")
         p.write_text(new_text, encoding="utf-8")
         # metadata-only fix: keep WED's save time, so a validation done after that save stays current

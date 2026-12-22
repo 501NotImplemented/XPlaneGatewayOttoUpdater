@@ -31,7 +31,7 @@ def airport(icao: str) -> dict:
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 404:
             raise SystemExit(f"{icao.upper()}: no scenery on the Gateway (unknown ID, or the airport is "
-                             f"'Awaiting Scenery'). For a new airport use: gwup new {icao.upper()}") from None
+                             f"'Awaiting Scenery'). For a new airport use: ottoupdater new {icao.upper()}") from None
         raise
 
 

@@ -1,4 +1,4 @@
-from gwup import pack
+from ottoupdater import pack
 
 TXT = """PROPERTY sim/west -180
 PROPERTY sim/east 180

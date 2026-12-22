@@ -48,7 +48,7 @@ def tile_lines(dsf: Path):
     """Stream DSFTool's text of a default tile line by line (nothing is written to disk)."""
     exe = config.DSFTOOL_EXE
     if not exe:
-        raise RuntimeError("DSFTool not found (set dsftool_exe / GWUP_DSFTOOL_EXE)")
+        raise RuntimeError("DSFTool not found (set dsftool_exe / OTTOUPDATER_DSFTOOL_EXE)")
     p = subprocess.Popen([str(exe), "--dsf2text", str(dsf), "-"], stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
     try:

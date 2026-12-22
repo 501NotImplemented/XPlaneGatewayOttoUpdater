@@ -42,10 +42,10 @@ evaluated", "Artist has submitted a newer version", checkout locks, test/WIP upl
 A library object is placed by its reference point, which is not its middle: Laminar's static
 aircraft are anchored at the nose gear (a DC-10 body reaches 48 m behind it, a fighter 13 m),
 trucks near the front axle. Placing that point on the middle of an aircraft on the imagery
-shifts the whole model backwards. `gwup overlay` therefore draws every object's real plan view
+shifts the whole model backwards. `ottoupdater overlay` therefore draws every object's real plan view
 (yellow outline, from the Laminar .obj mesh; ground shadow planes left out; for paths with
 several random variants, such as `fighter_a` = F-15EX or F/A-18E, the union of all of them).
-`gwup place --center` takes the middle of the aircraft or vehicle on the sheet and computes the
+`ottoupdater place --center` takes the middle of the aircraft or vehicle on the sheet and computes the
 reference point itself, and the `objects-overlap` rule (check `objects_overlap`) reports pairs of
 aircraft, vehicles and ramp equipment whose outlines overlap by 3 m² or more.
 
@@ -83,11 +83,11 @@ Slivers within 6 m of the boundary line are ignored.
 
 ## How the checks work
 
-`gwup check <ICAO>` runs the automatic rules (one file each in `rules/`, see
+`ottoupdater check <ICAO>` runs the automatic rules (one file each in `rules/`, see
 [rules/README.md](../rules/README.md) for adding one) together with the general
 pre-check; findings carry the rule id, e.g. `[ramp-airlines]`. Rules marked *error* are
 reasons moderators decline for and must be fixed; *warning* rules are heuristics to look at.
-`gwup rules` lists every rule with the fix moderators ask for. Manual items are written as a
+`ottoupdater rules` lists every rule with the fix moderators ask for. Manual items are written as a
 checklist into `REVIEW.md`.
 
 The two WED rules (`short-taxi-segments`, `hot-zone-missing`) reproduce WED 2.7 behaviour:

@@ -1,4 +1,4 @@
-from gwup import boundaries
+from ottoupdater import boundaries
 
 DAT = """I
 1200 test
