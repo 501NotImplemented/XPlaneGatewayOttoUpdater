@@ -880,8 +880,10 @@ def airport_parts_outside_boundary(ctx, opt):
 
 @check("truck_parking_in_facade", "Ground-truck parkings or destinations inside a closed facade")
 def truck_parking_in_facade(ctx, opt):
+    # only closed facades (RING 1): a RING 0 fence is an open line, closing it would wrap a whole
+    # yard (LHHO: the perimeter fence "contained" the apron trucks)
     facs = [[ctx.fr.xy(q) for q in f.rings[0]] for f in ctx.dsf.polygons
-            if f.kind == "fac" and f.rings and len(f.rings[0]) >= 3]
+            if f.kind == "fac" and f.rings and len(f.rings[0]) >= 3 and _fac_ring(f.asset) != 0]
     bad = [t["name"] or "(unnamed)" for t in ctx.apt.truck_parkings + ctx.apt.truck_dests
            if any(_inside(ctx.fr.xy(t["pos"]), f) for f in facs)]
     return [f"{len(bad)} truck parking/destination(s) inside a facade: {', '.join(bad[:6])}"] if bad else []
