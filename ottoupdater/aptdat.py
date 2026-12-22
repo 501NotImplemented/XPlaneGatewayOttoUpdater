@@ -1,7 +1,7 @@
 """apt.dat 1200 reader with a semantic summary used for diffs, overlays and checks.
 
 The file is kept as raw lines; this module only interprets them. Editing is done on
-the text itself (by hand or by other gwup commands), so nothing is lost on round-trip.
+the text itself (by hand or by other ottoupdater commands), so nothing is lost on round-trip.
 """
 from __future__ import annotations
 

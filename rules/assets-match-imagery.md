@@ -3,4 +3,4 @@
 severity: manual
 keywords: does not reconcile with esri imagery | missing ramp/buildings | where no control towers exist
 
-Fix: Compare every object and facade with ESRI imagery (gwup overlay; WED Slippy Map).
+Fix: Compare every object and facade with ESRI imagery (ottoupdater overlay; WED Slippy Map).

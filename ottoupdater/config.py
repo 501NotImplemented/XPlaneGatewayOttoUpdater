@@ -2,15 +2,15 @@
 
 Nothing machine-specific is hard-coded. Each setting is resolved in this order:
 
-1. environment variable (``GWUP_XPLANE_ROOT``, ``GWUP_WED_EXE``, ``GWUP_DSFTOOL_EXE``,
-   ``GWUP_AIRPORTS_DIR``, ``GWUP_CACHE_DIR``);
-2. a TOML config file: ``$GWUP_CONFIG``, else ``gwup.toml`` in the repository root
-   (git-ignored), else ``<user config dir>/gwup/config.toml``;
+1. environment variable (``OTTOUPDATER_XPLANE_ROOT``, ``OTTOUPDATER_WED_EXE``, ``OTTOUPDATER_DSFTOOL_EXE``,
+   ``OTTOUPDATER_AIRPORTS_DIR``, ``OTTOUPDATER_CACHE_DIR``);
+2. a TOML config file: ``$OTTOUPDATER_CONFIG``, else ``ottoupdater.toml`` in the repository root
+   (git-ignored), else ``<user config dir>/ottoupdater/config.toml``;
 3. auto-detection: X-Plane from the installer's ``x-plane_install_12.txt``, WED and
    DSFTool from ``PATH`` or the X-Plane ``Utilities`` folder.
 
-Run ``gwup config`` to see what was resolved and where it came from;
-``gwup config --init`` writes a ``gwup.toml`` template.
+Run ``ottoupdater config`` to see what was resolved and where it came from;
+``ottoupdater config --init`` writes a ``ottoupdater.toml`` template.
 """
 from __future__ import annotations
 
@@ -23,17 +23,19 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 GATEWAY_API = "https://gateway.x-plane.com/apiv1"
-USER_AGENT = "gwup/0.4 (X-Plane Scenery Gateway airport updater)"
+USER_AGENT = "ottoupdater/0.4 (X-Plane Scenery Gateway airport updater)"
 
 # Prefix of the scenery folder (junction/symlink) that WED opens for an airport.
-PACKAGE_PREFIX = "GWUP_"
+PACKAGE_PREFIX = "OttoUpdater_"
+# Prefix used before the tool was renamed from gwup: such packages are still recognised.
+LEGACY_PACKAGE_PREFIX = "GWUP_"
 
 KEYS = {  # config key -> environment variable
-    "xplane_root": "GWUP_XPLANE_ROOT",
-    "wed_exe": "GWUP_WED_EXE",
-    "dsftool_exe": "GWUP_DSFTOOL_EXE",
-    "airports_dir": "GWUP_AIRPORTS_DIR",
-    "cache_dir": "GWUP_CACHE_DIR",
+    "xplane_root": "OTTOUPDATER_XPLANE_ROOT",
+    "wed_exe": "OTTOUPDATER_WED_EXE",
+    "dsftool_exe": "OTTOUPDATER_DSFTOOL_EXE",
+    "airports_dir": "OTTOUPDATER_AIRPORTS_DIR",
+    "cache_dir": "OTTOUPDATER_CACHE_DIR",
 }
 
 
@@ -46,8 +48,8 @@ def _user_config_dir() -> Path:
 
 
 def config_file() -> Path | None:
-    for p in (os.environ.get("GWUP_CONFIG"), REPO_ROOT / "gwup.toml",
-              _user_config_dir() / "gwup" / "config.toml"):
+    for p in (os.environ.get("OTTOUPDATER_CONFIG"), REPO_ROOT / "ottoupdater.toml",
+              _user_config_dir() / "ottoupdater" / "config.toml"):
         if p and Path(p).is_file():
             return Path(p)
     return None
@@ -136,8 +138,8 @@ def get(key: str) -> Path:
     p, _ = _RESOLVED[key]
     if p is None:
         raise ConfigError(
-            f"gwup: '{key}' is not configured and could not be detected. Set {KEYS[key]} or add "
-            f"'{key} = \"...\"' to gwup.toml (run: python -m gwup config --init).")
+            f"ottoupdater: '{key}' is not configured and could not be detected. Set {KEYS[key]} or add "
+            f"'{key} = \"...\"' to ottoupdater.toml (run: python -m ottoupdater config --init).")
     return p
 
 
@@ -145,8 +147,8 @@ def describe() -> list[tuple[str, str, str]]:
     return [(k, str(p) if p else "(not found)", src) for k, (p, src) in _RESOLVED.items()]
 
 
-TEMPLATE = """# gwup local configuration. This file is git-ignored: keep machine paths here only.
-# Any key may be left out; gwup then uses the GWUP_* environment variable or auto-detection.
+TEMPLATE = """# ottoupdater local configuration. This file is git-ignored: keep machine paths here only.
+# Any key may be left out; ottoupdater then uses the OTTOUPDATER_* environment variable or auto-detection.
 
 # xplane_root  = "/path/to/X-Plane 12"
 # wed_exe      = "/path/to/WED.exe"
@@ -157,7 +159,7 @@ TEMPLATE = """# gwup local configuration. This file is git-ignored: keep machine
 
 
 def init_file() -> Path:
-    p = REPO_ROOT / "gwup.toml"
+    p = REPO_ROOT / "ottoupdater.toml"
     if not p.exists():
         p.write_text(TEMPLATE, encoding="utf-8")
     return p
@@ -209,6 +211,6 @@ def airport_name(icao: str) -> str:
 
 
 def package_name(icao: str) -> str:
-    """Scenery folder WED opens: GWUP_<ICAO>_<Name>, so the ID is readable in WED's package list."""
+    """Scenery folder WED opens: OttoUpdater_<ICAO>_<Name>, so the ID is readable in WED's package list."""
     suffix = readable_name(airport_name(icao))
     return f"{PACKAGE_PREFIX}{icao.upper()}" + (f"_{suffix}" if suffix else "")

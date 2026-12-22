@@ -46,7 +46,7 @@ def run(icao: str, source: str = "work") -> dict:
     warnings: list[str] = []
     dat = folder / f"{icao}.dat"
     if not dat.exists():
-        raise SystemExit(f"{dat} not found: run gwup fetch {icao} (or gwup new {icao}) first")
+        raise SystemExit(f"{dat} not found: run ottoupdater fetch {icao} (or ottoupdater new {icao}) first")
     text = dat.read_text(encoding="utf-8", errors="replace")
     bad_version = aptdat.version_line_problem(text)
     if bad_version:
@@ -168,7 +168,7 @@ def run(icao: str, source: str = "work") -> dict:
     if apt.unknown_codes:
         warnings.append(f"unrecognised apt.dat row codes: {apt.unknown_codes}")
 
-    # --- moderator rules (most frequent decline reasons), see gwup/rules.py
+    # --- moderator rules (most frequent decline reasons), see ottoupdater/rules.py
     meta_p = config.airport_dir(icao) / "gateway.json"
     meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else None
     e2, w2 = rules.run(apt, dsf, meta)

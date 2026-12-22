@@ -1,4 +1,4 @@
-# XPlaneGatewayUpdater (`gwup`) + Claude skill
+# XPlaneGatewayOttoUpdater (`ottoupdater`) + Claude skill
 
 Updates an outdated [X-Plane Scenery Gateway](https://gateway.x-plane.com) airport from
 satellite imagery, using Laminar Research library assets only, with a mandatory changelog,
@@ -9,31 +9,31 @@ The repository has two parts:
 
 | Part | Path | What it is |
 | --- | --- | --- |
-| `gwup` | `gwup/` | Python command-line tool (Python 3.11+, see `requirements.txt`) |
-| Claude skill | `skill/xplane-gateway-update/SKILL.md` | The step-by-step workflow Claude follows when it uses `gwup` |
+| `ottoupdater` | `ottoupdater/` | Python command-line tool (Python 3.11+, see `requirements.txt`) |
+| Claude skill | `skill/xplane-gateway-update/SKILL.md` | The step-by-step workflow Claude follows when it uses `ottoupdater` |
 
 ## Setup
 
 ```powershell
-git clone <this repo> xplane-gateway-updater
-cd xplane-gateway-updater
+git clone <this repo> XPlaneGatewayOttoUpdater
+cd XPlaneGatewayOttoUpdater
 python -m pip install -r requirements.txt
-python -m gwup config          # shows what was detected
-python -m gwup config --init   # writes gwup.toml (git-ignored) for paths that were not found
+python -m ottoupdater config          # shows what was detected
+python -m ottoupdater config --init   # writes ottoupdater.toml (git-ignored) for paths that were not found
 ```
 
-Paths are resolved in this order: `GWUP_*` environment variables, then `gwup.toml` in the
-repository root (or `$GWUP_CONFIG`, or `<user config dir>/gwup/config.toml`), then
+Paths are resolved in this order: `OTTOUPDATER_*` environment variables, then `ottoupdater.toml` in the
+repository root (or `$OTTOUPDATER_CONFIG`, or `<user config dir>/ottoupdater/config.toml`), then
 auto-detection (X-Plane from the installer's `x-plane_install_12.txt`; WED and DSFTool from
 `PATH` or X-Plane's `Utilities` folder). No machine-specific path is stored in the repository.
 
-| Key in `gwup.toml` | Environment variable | Default |
+| Key in `ottoupdater.toml` | Environment variable | Default |
 | --- | --- | --- |
-| `xplane_root` | `GWUP_XPLANE_ROOT` | auto-detected |
-| `wed_exe` | `GWUP_WED_EXE` | `PATH` / `<X-Plane>/Utilities/**/WED.exe` |
-| `dsftool_exe` | `GWUP_DSFTOOL_EXE` | `PATH` / `<X-Plane>/Utilities/**/DSFTool.exe` |
-| `airports_dir` | `GWUP_AIRPORTS_DIR` | `<repo>/airports` (git-ignored) |
-| `cache_dir` | `GWUP_CACHE_DIR` | `<repo>/.cache` (git-ignored) |
+| `xplane_root` | `OTTOUPDATER_XPLANE_ROOT` | auto-detected |
+| `wed_exe` | `OTTOUPDATER_WED_EXE` | `PATH` / `<X-Plane>/Utilities/**/WED.exe` |
+| `dsftool_exe` | `OTTOUPDATER_DSFTOOL_EXE` | `PATH` / `<X-Plane>/Utilities/**/DSFTool.exe` |
+| `airports_dir` | `OTTOUPDATER_AIRPORTS_DIR` | `<repo>/airports` (git-ignored) |
+| `cache_dir` | `OTTOUPDATER_CACHE_DIR` | `<repo>/.cache` (git-ignored) |
 
 ### Tested with
 
@@ -53,15 +53,15 @@ format are the parts most likely to change between releases.
 
 ### Installing the skill for Claude Code
 
-Set `GWUP_HOME` to the clone, then link the skill folder into your skills directory, so the
+Set `OTTOUPDATER_HOME` to the clone, then link the skill folder into your skills directory, so the
 skill and the tool stay in step:
 
 ```powershell
-[Environment]::SetEnvironmentVariable('GWUP_HOME', (Get-Location).Path, 'User')
+[Environment]::SetEnvironmentVariable('OTTOUPDATER_HOME', (Get-Location).Path, 'User')
 New-Item -ItemType Junction -Path "$HOME\.claude\skills\xplane-gateway-update" -Target "$PWD\skill\xplane-gateway-update"
 ```
 
-(macOS/Linux: `export GWUP_HOME=...` in your shell profile and
+(macOS/Linux: `export OTTOUPDATER_HOME=...` in your shell profile and
 `ln -s "$PWD/skill/xplane-gateway-update" ~/.claude/skills/`.)
 
 ## Commands
@@ -69,33 +69,33 @@ New-Item -ItemType Junction -Path "$HOME\.claude\skills\xplane-gateway-update" -
 Commands take the airport ID used on the Gateway. Usually it is the ICAO code (`UKLL`), but
 many airports have none: then it is the local code (`E46`) or X-Plane's own ID (`XK008Q`,
 `AE-0003`), and the ICAO-only checks (e.g. the 1302 `icao_code` warning) are skipped.
-An airport that is listed but has no scenery yet ("Awaiting Scenery") is started with `gwup new`.
+An airport that is listed but has no scenery yet ("Awaiting Scenery") is started with `ottoupdater new`.
 
 ```powershell
-python -m gwup --help
+python -m ottoupdater --help
 ```
 
 | Step | Command |
 | --- | --- |
-| Download recommended version | `gwup fetch UKLL` |
-| Seed a new airport (not on the Gateway yet) | `gwup new CYAC` or `gwup new XXXX --lat 50.41 --lon 30.44 --name "..."` |
-| Seed a local draft that has no Gateway code | `gwup new --temp --lat 50.41 --lon 30.44 --name "..."` (takes the next free `XUKL0NN`) |
-| Summary | `gwup info UKLL -v` |
-| Satellite sheets + overlay | `gwup imagery UKLL --set apron --zoom 18 --bbox s,w,n,e --overlay original work` (at ≤ 0.8 m/px every object is drawn with its real model outline, yellow) |
-| Pixels → coordinates | `gwup px2ll UKLL --set apron --sheet r0c0 --points "x,y x,y" --fmt apt --closed` |
-| Place / move DSF objects | `gwup place UKLL --set apron --sheet r0c0 --asset lib/... --points "x,y,hdg" [--center]` (`--center`: the points are the middle of the aircraft/vehicle on the imagery; without it they are the model's reference point, which for static aircraft is the nose gear) |
-| Laminar library search | `gwup lib "hangar gabled"` |
-| Gateway pre-check (incl. moderator rules) | `gwup check UKLL` |
-| Moderator rules list / ready-made checks / lint | `gwup rules`, `gwup rules --checks`, `gwup rules --lint` |
-| Collect moderator comments, find uncovered ones | `gwup rules --collect`, `gwup rules --mine` |
-| Changelog | `gwup changelog UKLL` |
-| Import into WED via local gateway | `gwup wed-import UKLL` |
-| Record WED validation | `gwup wed-validate UKLL` |
-| Review page | `gwup review UKLL` |
-| User approval | `gwup approve UKLL` |
-| Prepare WED upload | `gwup upload-prep UKLL` |
-| Standalone scenery pack (apt.dat + DSF compiled for its tile) | `gwup export-pack UKLL "<Custom Scenery>/UKLL pack" [--from work\|original\|uploaded\|<sceneryId>] [--force] [--wed]` (files already there are backed up, never deleted) |
-| Gateway airports around an area, with boundaries | `gwup boundaries --bbox s,w,n,e [--point lat,lon] [--json out.json]` (recommended versions; for other tools that must keep out of Gateway airports) |
+| Download recommended version | `ottoupdater fetch UKLL` |
+| Seed a new airport (not on the Gateway yet) | `ottoupdater new CYAC` or `ottoupdater new XXXX --lat 50.41 --lon 30.44 --name "..."` |
+| Seed a local draft that has no Gateway code | `ottoupdater new --temp --lat 50.41 --lon 30.44 --name "..."` (takes the next free `XUKL0NN`) |
+| Summary | `ottoupdater info UKLL -v` |
+| Satellite sheets + overlay | `ottoupdater imagery UKLL --set apron --zoom 18 --bbox s,w,n,e --overlay original work` (at ≤ 0.8 m/px every object is drawn with its real model outline, yellow) |
+| Pixels → coordinates | `ottoupdater px2ll UKLL --set apron --sheet r0c0 --points "x,y x,y" --fmt apt --closed` |
+| Place / move DSF objects | `ottoupdater place UKLL --set apron --sheet r0c0 --asset lib/... --points "x,y,hdg" [--center]` (`--center`: the points are the middle of the aircraft/vehicle on the imagery; without it they are the model's reference point, which for static aircraft is the nose gear) |
+| Laminar library search | `ottoupdater lib "hangar gabled"` |
+| Gateway pre-check (incl. moderator rules) | `ottoupdater check UKLL` |
+| Moderator rules list / ready-made checks / lint | `ottoupdater rules`, `ottoupdater rules --checks`, `ottoupdater rules --lint` |
+| Collect moderator comments, find uncovered ones | `ottoupdater rules --collect`, `ottoupdater rules --mine` |
+| Changelog | `ottoupdater changelog UKLL` |
+| Import into WED via local gateway | `ottoupdater wed-import UKLL` |
+| Record WED validation | `ottoupdater wed-validate UKLL` |
+| Review page | `ottoupdater review UKLL` |
+| User approval | `ottoupdater approve UKLL` |
+| Prepare WED upload | `ottoupdater upload-prep UKLL` |
+| Standalone scenery pack (apt.dat + DSF compiled for its tile) | `ottoupdater export-pack UKLL "<Custom Scenery>/UKLL pack" [--from work\|original\|uploaded\|<sceneryId>] [--force] [--wed]` (files already there are backed up, never deleted) |
+| Gateway airports around an area, with boundaries | `ottoupdater boundaries --bbox s,w,n,e [--point lat,lon] [--json out.json]` (recommended versions; for other tools that must keep out of Gateway airports) |
 
 ## Design notes
 
@@ -110,11 +110,11 @@ python -m gwup --help
 - **Asset whitelist** is built from X-Plane's own `default scenery/*/library.txt`
   (PUBLIC, not PRIVATE/DEPRECATED), cached daily.
 - **Moderator rules** are distilled from the reasons Gateway moderators give when they
-  decline submissions; `gwup check` runs them locally. Each rule is a short text (or JSON) file
+  decline submissions; `ottoupdater check` runs them locally. Each rule is a short text (or JSON) file
   in [`rules/`](rules/README.md) that anyone can add without code; it names one of the
-  ready-made checks in `gwup/rules/checks.py` or, without a check, becomes a manual review item.
+  ready-made checks in `ottoupdater/rules/checks.py` or, without a check, becomes a manual review item.
 
-- **New airports**: `gwup new` seeds runways from X-Plane CIFP (the data WED validates
+- **New airports**: `ottoupdater new` seeds runways from X-Plane CIFP (the data WED validates
   against), name/city/width/surface/frequencies from OurAirports (public domain), Gateway-style
   country/region metadata voted from nearby Gateway airports, and a placeholder boundary that
   `check` rejects until it is traced. It warns when a Gateway airport with another ID lies
@@ -133,7 +133,7 @@ Lockwood, the Gateway's main moderator) actually write when they decline or comm
 submission.
 
 1. **Collect.** Every airport page on [gateway.x-plane.com](https://gateway.x-plane.com)
-   publicly shows the moderator's comment for each submission. `gwup rules --collect` reads
+   publicly shows the moderator's comment for each submission. `ottoupdater rules --collect` reads
    those pages (airports with the most submissions first, one page per second, resumable) and
    keeps only moderator comments, with the airport, submission, date and status.
 2. **Clean.** Status boilerplate ("Approved by moderator", "Accepted, not yet evaluated",
@@ -148,7 +148,7 @@ submission.
    automatic check; problems that need eyes on imagery or the simulator (boundary tracing,
    autogen incursions) stay manual review items. Severity follows the moderator: `error` for
    what he declines for, `warning` for what he approves with a remark.
-4. **Measure coverage.** `gwup rules --mine` matches every collected comment against the
+4. **Measure coverage.** `ottoupdater rules --mine` matches every collected comment against the
    rules' keywords: how many comments each rule covers, and the frequent phrases no rule
    covers yet. Those uncovered phrases are the candidates for the next rules, so the set
    grows as moderators write new kinds of comments.

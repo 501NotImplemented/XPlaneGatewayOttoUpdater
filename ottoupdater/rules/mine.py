@@ -1,7 +1,7 @@
 """Collect Gateway moderator comments and see which ones the rules already cover.
 
-    gwup rules --collect [--min-submissions 4]   # public airport pages -> <cache>/moderator/comments.jsonl
-    gwup rules --mine [comments.jsonl]           # coverage per rule + frequent phrases nobody covers yet
+    ottoupdater rules --collect [--min-submissions 4]   # public airport pages -> <cache>/moderator/comments.jsonl
+    ottoupdater rules --mine [comments.jsonl]           # coverage per rule + frequent phrases nobody covers yet
 
 The comments are public text on gateway.x-plane.com/scenery/page/<ICAO>. Collection is polite
 (one page per second) and resumable; it keeps only moderator ("M") comments that are not

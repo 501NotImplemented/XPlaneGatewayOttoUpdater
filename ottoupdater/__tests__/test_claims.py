@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from gwup import __main__ as cli
-from gwup import claims, config, newapt
+from ottoupdater import __main__ as cli
+from ottoupdater import claims, config, newapt
 
 LAT, LON = 49.46236, 31.868534
 
@@ -40,8 +40,9 @@ def test_temp_id_follows_folders_and_installed_packages(dirs):
     airports, scenery = dirs
     assert newapt.create(None, LAT, LON, "First", temp="XUKL")["id"] == "XUKL001"
     (airports / "XUKL007_before_rework").mkdir()
-    (scenery / "GWUP_XUKL011_Name").mkdir()
-    (scenery / "GWUP_XUKL0999").mkdir()     # four digits: not one of ours
+    (scenery / "OttoUpdater_XUKL010_Name").mkdir()
+    (scenery / "GWUP_XUKL011_Name").mkdir()       # installed before the rename
+    (scenery / "OttoUpdater_XUKL0999").mkdir()     # four digits: not one of ours
     res = newapt.create(None, LAT + 1, LON, "Second", temp="XUKL")
     assert res["id"] == "XUKL012"
     assert (airports / "XUKL012" / "work" / "XUKL012.dat").exists()
@@ -57,8 +58,8 @@ def test_parallel_threads_get_different_ids(dirs, monkeypatch):
 
 def test_parallel_processes_get_different_ids(dirs):
     airports, _ = dirs
-    env = {**os.environ, "GWUP_AIRPORTS_DIR": str(airports), "PYTHONPATH": str(Path(config.__file__).parents[1])}
-    code = "from gwup import claims\nfor _ in range(10): print(claims.claim_temp())"
+    env = {**os.environ, "OTTOUPDATER_AIRPORTS_DIR": str(airports), "PYTHONPATH": str(Path(config.__file__).parents[1])}
+    code = "from ottoupdater import claims\nfor _ in range(10): print(claims.claim_temp())"
     ps = [subprocess.Popen([sys.executable, "-W", "ignore", "-c", code], env=env, text=True,
                            stdout=subprocess.PIPE) for _ in range(4)]
     ids = [i for p in ps for i in p.communicate(timeout=60)[0].split()]
@@ -139,7 +140,7 @@ def test_failure_releases_the_claim_but_keeps_other_files(dirs):
 @pytest.mark.parametrize("argv", [["new"], ["new", "UKXX", "--temp"], ["new", "--temp", "--force"],
                                   ["new", "--temp", "--lat", "49"]])
 def test_cli_rejects_unclear_calls(dirs, argv):
-    with pytest.raises(SystemExit, match="gwup new"):
+    with pytest.raises(SystemExit, match="ottoupdater new"):
         cli.main(argv)
     assert not list(dirs[0].iterdir())
 

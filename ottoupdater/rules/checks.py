@@ -1,7 +1,7 @@
 """Check implementations: the code behind the rules in the rules/ folder.
 
 A rule file names one of these checks (`check: <name>`) and may set its parameters;
-every parameter has a default here. `gwup rules --checks` lists them all.
+every parameter has a default here. `ottoupdater rules --checks` lists them all.
 
 To add a new kind of check: write a function `(ctx, opt) -> list[str]` that returns one
 message per finding, decorate it with @check("name", param="what it means (default ...)"),
@@ -23,7 +23,7 @@ CHECKS: dict = {}
 
 
 def check(name: str, doc: str = "", **params: str):
-    """Register a check. params: name -> description incl. default, shown by `gwup rules --checks`."""
+    """Register a check. params: name -> description incl. default, shown by `ottoupdater rules --checks`."""
     def deco(fn):
         first = (fn.__doc__ or "").strip().split("\n")[0]
         CHECKS[name] = {"fn": fn, "doc": doc or first, "params": params}

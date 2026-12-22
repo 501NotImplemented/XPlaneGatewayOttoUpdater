@@ -1,4 +1,4 @@
-from gwup import dsftxt
+from ottoupdater import dsftxt
 
 TXT = """A
 800

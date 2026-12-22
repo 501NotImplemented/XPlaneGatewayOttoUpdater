@@ -1,4 +1,4 @@
-"""gwup check --uploaded: uploads that wait for a moderator, against the rules of today."""
+"""ottoupdater check --uploaded: uploads that wait for a moderator, against the rules of today."""
 from __future__ import annotations
 
 import os

@@ -1,6 +1,6 @@
 import pytest
 
-from gwup import dsftxt, wedsync
+from ottoupdater import dsftxt, wedsync
 
 XML = """<?xml version="1.0"?>
 <doc><objects>

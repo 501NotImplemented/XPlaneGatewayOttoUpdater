@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from gwup import wed
+from ottoupdater import wed
 
 PROJECT = """<?xml version="1.0"?>
 <doc><objects>
@@ -99,11 +99,11 @@ def test_validate_before_first_save_warns_while_wed_is_open(tmp_path, capsys):
 
 
 def test_open_for_upload(monkeypatch):
-    monkeypatch.setattr(wed.config, "package_name", lambda icao: "GWUP_X_Name")
+    monkeypatch.setattr(wed.config, "package_name", lambda icao: "OttoUpdater_X_Name")
     for cmds, want in (([], False),
-                       (["WED.exe --package=GWUP_X_Name"], True),
-                       (["WED.exe --package=GWUP_X_Name --gateway_api_url=http://127.0.0.1:1/"], False),
-                       (["WED.exe --package=GWUP_Y"], False)):
+                       (["WED.exe --package=OttoUpdater_X_Name"], True),
+                       (["WED.exe --package=OttoUpdater_X_Name --gateway_api_url=http://127.0.0.1:1/"], False),
+                       (["WED.exe --package=OttoUpdater_Y"], False)):
         monkeypatch.setattr(wed, "running_cmdlines", lambda c=cmds: c)
         assert wed.open_for_upload("X") is want
 
@@ -167,3 +167,16 @@ class TestHiddenInstall:
         assert wed.import_session("XTST") is False  # nothing saved
         assert seen == [False]
         assert (nav / "apt.dat").exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="junctions are Windows only")
+def test_stale_links_finds_packages_with_the_old_prefix(tmp_path, monkeypatch):
+    import _winapi
+    scenery, target = tmp_path / "Custom Scenery", tmp_path / "package"
+    scenery.mkdir()
+    target.mkdir()
+    for name in ("GWUP_XTST_Name", "OttoUpdater_XTST", "OttoUpdater_XTST_Name", "GWUP_XTST2_Other"):
+        _winapi.CreateJunction(str(target), str(scenery / name))
+    monkeypatch.setattr(wed.config, "CUSTOM_SCENERY", scenery, raising=False)
+    monkeypatch.setattr(wed.config, "package_name", lambda icao: "OttoUpdater_XTST_Name")
+    assert {p.name for p in wed.stale_links("xtst")} == {"GWUP_XTST_Name", "OttoUpdater_XTST"}

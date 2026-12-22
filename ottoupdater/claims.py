@@ -36,12 +36,12 @@ def _scenery_dir() -> Path | None:
 
 
 def next_number(prefix: str = TEMP_PREFIX) -> int:
-    """One above the highest number used in airports/ or by an installed GWUP_* package.
+    """One above the highest number used in airports/ or by an installed OttoUpdater_* package.
 
     Gaps are not filled: a deleted draft may still be named in notes or in scenery packs."""
     scenery = _scenery_dir()
     names = _names(config.AIRPORTS_DIR) + (_names(scenery) if scenery else [])
-    rx = re.compile(rf"^(?:{re.escape(config.PACKAGE_PREFIX)})?{re.escape(prefix)}(\d{{3}})(?!\d)", re.I)
+    rx = re.compile(rf"^(?:{re.escape(config.PACKAGE_PREFIX)}|{re.escape(config.LEGACY_PACKAGE_PREFIX)})?{re.escape(prefix)}(\d{{3}})(?!\d)", re.I)
     return max((int(m[1]) for m in map(rx.match, names) if m), default=0) + 1
 
 

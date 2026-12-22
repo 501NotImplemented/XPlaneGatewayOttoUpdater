@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from gwup import config, localgw
+from ottoupdater import config, localgw
 
 
 @pytest.fixture

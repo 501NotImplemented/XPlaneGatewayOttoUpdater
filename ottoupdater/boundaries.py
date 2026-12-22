@@ -2,8 +2,8 @@
 recommended Gateway version.
 
 For other tools that must keep out of Gateway airports (VFR landmark packs, custom scenery that
-should not overlap a Gateway layout). They call this module or `gwup boundaries --json` instead of
-reading gwup's cache files, whose format may change.
+should not overlap a Gateway layout). They call this module or `ottoupdater boundaries --json` instead of
+reading ottoupdater's cache files, whose format may change.
 
 The airport list (`/apiv1/airports`, refreshed weekly) gives only a reference point per airport,
 so airports whose point lies within `margin_m` of the area are candidates; their recommended

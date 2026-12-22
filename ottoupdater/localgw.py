@@ -107,7 +107,7 @@ def _handler_factory(state: _State):
 
         def do_PUT(self):  # never let a test WED instance upload anywhere
             self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            self._send({"error": "uploads are disabled on the local gwup gateway"}, 403)
+            self._send({"error": "uploads are disabled on the local ottoupdater gateway"}, 403)
 
         do_POST = do_PUT
 
@@ -122,10 +122,10 @@ def _handler_factory(state: _State):
                 # WED hides versions with neither dateAccepted nor dateApproved (FillVersionsFromJSON).
                 apt["scenery"] = [{
                     "sceneryId": state.sid, "parentId": state.meta["parent_scenery_id"],
-                    "userId": 0, "userName": "gwup-local", "dateUploaded": now,
+                    "userId": 0, "userName": "ottoupdater-local", "dateUploaded": now,
                     "dateAccepted": now, "dateApproved": now, "dateDeclined": None,
                     "type": sc.get("type"), "features": sc.get("features"),
-                    "artistComments": "gwup local update (not uploaded)", "moderatorComments": None,
+                    "artistComments": "ottoupdater local update (not uploaded)", "moderatorComments": None,
                     "Status": "Approved"}] + [s for s in apt.get("scenery", [])]
                 apt["recommendedSceneryId"] = state.sid
                 apt["checkedOutBy"] = None
@@ -138,7 +138,7 @@ def _handler_factory(state: _State):
                 sc.setdefault("icao", icao)
                 sc.setdefault("aptName", state.meta.get("airport", {}).get("airportName", icao))
                 sc.update({"sceneryId": state.sid, "parentId": state.meta["parent_scenery_id"],
-                           "masterZipBlob": blob, "userName": "gwup-local"})
+                           "masterZipBlob": blob, "userName": "ottoupdater-local"})
                 return self._send({"scenery": sc})
             if rel == "airports":
                 return self._send(_listing(icao, state))
