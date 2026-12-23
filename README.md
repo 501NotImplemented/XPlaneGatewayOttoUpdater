@@ -93,6 +93,7 @@ python -m ottoupdater --help
 | Record WED validation | `ottoupdater wed-validate UKLL` |
 | Review page | `ottoupdater review UKLL` |
 | User approval | `ottoupdater approve UKLL` |
+| Uploads left before the Gateway's 403, and what is ready to upload | `ottoupdater limit` |
 | Prepare WED upload | `ottoupdater upload-prep UKLL` |
 | Standalone scenery pack (apt.dat + DSF compiled for its tile) | `ottoupdater export-pack UKLL "<Custom Scenery>/UKLL pack" [--from work\|original\|uploaded\|<sceneryId>] [--force] [--wed]` (files already there are backed up, never deleted) |
 | Gateway airports around an area, with boundaries | `ottoupdater boundaries --bbox s,w,n,e [--point lat,lon] [--json out.json]` (recommended versions; for other tools that must keep out of Gateway airports) |

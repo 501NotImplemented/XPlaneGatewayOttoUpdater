@@ -11,7 +11,7 @@ import json
 import sys
 import time
 
-from . import aptdat, changelog, check, config, dsftxt, gateway, imagery, library, rules, state, wed, wedsync
+from . import aptdat, changelog, check, config, dsftxt, gateway, imagery, library, quota, rules, state, wed, wedsync
 
 
 def _icao(s: str) -> str:
@@ -321,6 +321,7 @@ def cmd_upload_prep(a):
     lines = (config.airport_dir(icao) / "artist_comments.txt").read_text(encoding="utf-8").splitlines()
     # WED's upload comment field is single-line: multi-line clipboard text does not paste
     ac = " ".join(l.strip() + ("" if l.strip()[-1:] in ".!?" else ".") for l in lines if l.strip())
+    print(quota.warning())
     if not a.no_launch:
         if wed.is_running():
             cmds = wed.running_cmdlines()
@@ -347,9 +348,20 @@ def cmd_upload_prep(a):
           " paste comments, log in, Upload. Then run: ottoupdater uploaded", icao, "<sceneryId>")
 
 
+def cmd_limit(a):
+    from datetime import datetime, timezone
+    states = quota._states()
+    print(quota.report(*quota.recent(datetime.now(timezone.utc), states)))
+    ids = quota.ready(states)
+    print(f"Ready to upload (approved, WED-validated, not uploaded): {len(ids)}")
+    for i in ids:
+        print(f"  {i:8} {config.airport_name(i)}")
+
+
 def cmd_uploaded(a):
     state.mark(a.icao, "uploaded", scenery_id=a.scenery_id, content_hash=state.content_hash(a.icao))
     print("recorded")
+    print(quota.warning())
     # Keep Custom Scenery/OttoUpdater_<ICAO>_<Name> until the airport ships in a released X-Plane version:
     # until then the sim has the airport only through this pack. --drop-link removes it afterwards
     # (the package stays in airports/<ICAO>/package; wed-import / wed-open recreate the junction).
@@ -446,7 +458,7 @@ def main(argv=None):
     def sp(name, fn, help_):
         s = sub.add_parser(name, help=help_)
         s.set_defaults(fn=fn)
-        if name not in ("lib", "config", "rules", "boundaries"):
+        if name not in ("lib", "config", "rules", "boundaries", "limit"):
             s.add_argument("icao", type=_icao, metavar="ID", nargs="?" if name in ("new", "check") else None,
                            help="airport ID as on the Gateway: ICAO (UKLL) or, for airports without "
                                 "one, the local/X-Plane ID (E46, XK008Q, AE-0003)")
@@ -541,6 +553,7 @@ def main(argv=None):
     s.add_argument("scenery_id", type=int)
     s.add_argument("--drop-link", action="store_true",
                    help="also remove the Custom Scenery junction (only once the airport is in a released X-Plane version)")
+    sp("limit", cmd_limit, "uploads left before the Gateway's 403, when slots open, what is ready to upload")
     sp("status", cmd_status, "pipeline state")
     s = sp("boundaries", cmd_boundaries,
            "Gateway airports (recommended version boundaries) around an area or a point")
