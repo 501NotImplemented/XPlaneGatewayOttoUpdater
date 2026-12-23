@@ -23,7 +23,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 GATEWAY_API = "https://gateway.x-plane.com/apiv1"
-USER_AGENT = "ottoupdater/0.4 (X-Plane Scenery Gateway airport updater)"
+USER_AGENT = "ottoupdater/0.5 (X-Plane Scenery Gateway airport updater)"
 
 # Prefix of the scenery folder (junction/symlink) that WED opens for an airport.
 PACKAGE_PREFIX = "OttoUpdater_"
