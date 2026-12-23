@@ -1,6 +1,6 @@
 # What Scenery Gateway moderators decline for
 
-Source: moderator comments by Julian Lockwood (the Gateway's main moderator) on the public
+Source: comments by the Gateway's moderators on the public
 airport pages of [gateway.x-plane.com](https://gateway.x-plane.com), collected in December 2026.
 
 Sample: 401 airports (the 500 airports with the most submissions, plus a random set of

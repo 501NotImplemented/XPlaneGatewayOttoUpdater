@@ -15,7 +15,7 @@ The repository has two parts:
 ## Setup
 
 ```powershell
-git clone <this repo> XPlaneGatewayOttoUpdater
+git clone https://github.com/501NotImplemented/XPlaneGatewayOttoUpdater.git
 cd XPlaneGatewayOttoUpdater
 python -m pip install -r requirements.txt
 python -m ottoupdater config          # shows what was detected
@@ -38,15 +38,15 @@ auto-detection (X-Plane from the installer's `x-plane_install_12.txt`; WED and D
 ### Tested with
 
 The whole pipeline (fetch, checks, WED import and validation, upload) was used with this
-toolset in December 2026; UKKE, UKKM and the XUK0003 resubmission were uploaded to the Gateway with it.
+toolset in December 2026.
 
 | Tool | Version |
 | --- | --- |
-| X-Plane | 12.4.4-r2 (build 124419, Steam, Windows 64-bit, Vulkan) with its X-Plane 12 Global Scenery |
+| X-Plane | 12.4.4-r2 (Windows 64-bit) with its X-Plane 12 Global Scenery |
 | WorldEditor (WED) | 2.7.2-r1 (export target "Airport Scenery Gateway") |
 | DSFTool | 2.4.0-b1, X-Plane Scenery Tools release 24-5 (`--dsf2text`, also streaming to stdout) |
 | Python | 3.14.7, with Pillow 12.1.1 and requests 2.32.5 |
-| OS | Windows 11 (build 26300) |
+| OS | Windows 11 |
 
 Other versions probably work, but WED's import/validation behaviour and the DSF text
 format are the parts most likely to change between releases.
@@ -82,19 +82,25 @@ python -m ottoupdater --help
 | Seed a local draft that has no Gateway code | `ottoupdater new --temp --lat 50.41 --lon 30.44 --name "..."` (takes the next free `XUKL0NN`) |
 | Summary | `ottoupdater info UKLL -v` |
 | Satellite sheets + overlay | `ottoupdater imagery UKLL --set apron --zoom 18 --bbox s,w,n,e --overlay original work` (at ≤ 0.8 m/px every object is drawn with its real model outline, yellow) |
+| Redraw the layout on sheets already downloaded | `ottoupdater overlay UKLL --set apron [--source work\|original]` |
 | Pixels → coordinates | `ottoupdater px2ll UKLL --set apron --sheet r0c0 --points "x,y x,y" --fmt apt --closed` |
 | Place / move DSF objects | `ottoupdater place UKLL --set apron --sheet r0c0 --asset lib/... --points "x,y,hdg" [--center]` (`--center`: the points are the middle of the aircraft/vehicle on the imagery; without it they are the model's reference point, which for static aircraft is the nose gear) |
 | Laminar library search | `ottoupdater lib "hangar gabled"` |
 | Gateway pre-check (incl. moderator rules) | `ottoupdater check UKLL` |
+| Re-check uploads that still wait for a moderator | `ottoupdater check --uploaded` |
 | Moderator rules list / ready-made checks / lint | `ottoupdater rules`, `ottoupdater rules --checks`, `ottoupdater rules --lint` |
 | Collect moderator comments, find uncovered ones | `ottoupdater rules --collect`, `ottoupdater rules --mine` |
 | Changelog | `ottoupdater changelog UKLL` |
 | Import into WED via local gateway | `ottoupdater wed-import UKLL` |
-| Record WED validation | `ottoupdater wed-validate UKLL` |
+| After Mow Grass, Save and Validate in WED: carry the changes into `work/` and record the validation | `ottoupdater wed-sync UKLL` |
+| Open the package in WED again | `ottoupdater wed-open UKLL` |
+| Record WED validation without a sync | `ottoupdater wed-validate UKLL` |
 | Review page | `ottoupdater review UKLL` |
 | User approval | `ottoupdater approve UKLL` |
 | Uploads left before the Gateway's 403, and what is ready to upload | `ottoupdater limit` |
 | Prepare WED upload | `ottoupdater upload-prep UKLL` |
+| Record the new scenery ID after the upload | `ottoupdater uploaded UKLL <sceneryId>` |
+| Pipeline state | `ottoupdater status UKLL` |
 | Standalone scenery pack (apt.dat + DSF compiled for its tile) | `ottoupdater export-pack UKLL "<Custom Scenery>/UKLL pack" [--from work\|original\|uploaded\|<sceneryId>] [--force] [--wed]` (files already there are backed up, never deleted) |
 | Gateway airports around an area, with boundaries | `ottoupdater boundaries --bbox s,w,n,e [--point lat,lon] [--json out.json]` (recommended versions; for other tools that must keep out of Gateway airports) |
 
@@ -129,9 +135,8 @@ python -m ottoupdater --help
 
 ## Where the rules come from
 
-The rules are not invented: they are taken from what Gateway moderators (mostly Julian
-Lockwood, the Gateway's main moderator) actually write when they decline or comment on a
-submission.
+The rules are not invented: they are taken from what Gateway moderators actually write when
+they decline or comment on a submission.
 
 1. **Collect.** Every airport page on [gateway.x-plane.com](https://gateway.x-plane.com)
    publicly shows the moderator's comment for each submission. `ottoupdater rules --collect` reads
@@ -144,11 +149,11 @@ submission.
    nearby taxi route"), which makes the problems easy to group.
 3. **Turn into rules.** Each recurring problem becomes a file in `rules/`. Its title is the
    moderator's own wording, `Fix:` is what the moderator asks for, and `keywords:` lists the
-   phrases he uses for it. Where the problem can be measured in the apt.dat/DSF (e.g. too many
+   phrases used for it. Where the problem can be measured in the apt.dat/DSF (e.g. too many
    airlines on a ramp start, forests on pavement, roads without exclusions), the rule names an
    automatic check; problems that need eyes on imagery or the simulator (boundary tracing,
    autogen incursions) stay manual review items. Severity follows the moderator: `error` for
-   what he declines for, `warning` for what he approves with a remark.
+   what gets declined, `warning` for what is approved with a remark.
 4. **Measure coverage.** `ottoupdater rules --mine` matches every collected comment against the
    rules' keywords: how many comments each rule covers, and the frequent phrases no rule
    covers yet. Those uncovered phrases are the candidates for the next rules, so the set
