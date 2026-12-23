@@ -80,6 +80,11 @@ def tile_text(text: str, south: int, west: int) -> str:
     if not re.search(r"^DIVISIONS\s", out, re.M):
         # WED writes 32 point-pool divisions per tile; DSFTool's default 8 rounds coordinates by ~0.15 m
         out = "DIVISIONS 32\n" + out
+    hs = [float(t[4]) for t in map(str.split, text.splitlines())
+          if t and t[0] in ("OBJECT_AGL", "OBJECT_MSL") and len(t) >= 6]
+    if hs and not re.search(r"^HEIGHTS\s", out, re.M):
+        # without it DSFTool cuts object heights to whole metres (a deck at 6.2 m lands at 6.0)
+        out = f"HEIGHTS 0.03125 {min(0, math.floor(min(hs)))}\n" + out
     return out
 
 

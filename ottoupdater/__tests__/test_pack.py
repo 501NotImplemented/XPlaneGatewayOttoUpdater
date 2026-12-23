@@ -41,3 +41,12 @@ def test_tile_from_exclusions_only():
 
 def test_tile_from_agl_object():
     assert pack.tiles("OBJECT_AGL 0 25.05 48.57 9.6 90\n") == {(48, 25)}
+
+
+def test_object_heights_keep_their_fraction():
+    """DSFTool cuts OBJECT_AGL to whole metres unless the text sets HEIGHTS (XUKL492: 6.2 -> 6.0)."""
+    out = pack.tile_text("OBJECT_AGL 0 25.05 48.57 6.2 90\nOBJECT_AGL 0 25.05 48.57 -1.2 90\n", 48, 25)
+    assert "HEIGHTS 0.03125 -2\n" in out
+    assert "HEIGHTS" not in pack.tile_text("OBJECT 0 25.05 48.57 90\n", 48, 25)
+    own = pack.tile_text("HEIGHTS 0.5 0\nOBJECT_AGL 0 25.05 48.57 6.2 90\n", 48, 25)
+    assert own.count("HEIGHTS") == 1
